@@ -19,6 +19,7 @@ import { store } from './src/store';
 import { useTranslation } from 'react-i18next';
 import i18n, { Language, LANGUAGE_STORAGE_KEY } from './src/i18n';
 import { setLanguage } from './src/store/languageSlice';
+import { setTheme, THEME_STORAGE_KEY, ThemeMode } from './src/store/themeSlice';
 import SplashScreen from './src/screens/SplashScreen';
 import WelcomeScreen from './src/screens/WelcomeScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
@@ -48,6 +49,10 @@ import NotificationScreen from './src/screens/NotificationScreen';
 import WishlistScreen from './src/screens/WishlistScreen';
 import CouponScreen from './src/screens/CouponScreen';
 import PromoCodesScreen from './src/screens/PromoCodesScreen';
+import TermsAndConditionsScreen from './src/screens/TermsAndConditionsScreen';
+import PrivacyPolicyScreen from './src/screens/PrivacyPolicyScreen';
+import RefundPolicyScreen from './src/screens/RefundPolicyScreen';
+import CancellationPolicyScreen from './src/screens/CancellationPolicyScreen';
 import { SavedAddress } from './src/services/api/address';
 import { Product } from './src/services/api/product';
 import { cartService } from './src/services/api/cart';
@@ -130,7 +135,11 @@ type Screen =
   | 'login'
   | 'otp'
   | 'home'
-  | 'forgotPassword';
+  | 'forgotPassword'
+  | 'terms'
+  | 'privacy'
+  | 'refund'
+  | 'cancellation';
 
 function App() {
   return (
@@ -190,6 +199,17 @@ function AppContent() {
       }
 
       try {
+        const storedTheme = (await AsyncStorage.getItem(
+          THEME_STORAGE_KEY,
+        )) as ThemeMode | null;
+        if (storedTheme === 'dark' || storedTheme === 'light') {
+          store.dispatch(setTheme(storedTheme));
+        }
+      } catch (e) {
+        // ignore storage errors
+      }
+
+      try {
         const storedId = await AsyncStorage.getItem('customerId');
         if (storedId) {
           setCustomerId(Number(storedId));
@@ -225,6 +245,15 @@ function AppContent() {
         setScreen('welcome');
         return true;
       }
+      if (
+        screen === 'terms' ||
+        screen === 'privacy' ||
+        screen === 'refund' ||
+        screen === 'cancellation'
+      ) {
+        setScreen('settings');
+        return true;
+      }
       if (screen === 'otp') {
         setScreen('login');
         return true;
@@ -249,7 +278,47 @@ function AppContent() {
   }
 
   if (screen === 'settings') {
-    return <SettingsScreen onBack={() => setScreen('welcome')} />;
+    return (
+      <SettingsScreen
+        onBack={() => setScreen('welcome')}
+        onTerms={() => setScreen('terms')}
+        onPrivacy={() => setScreen('privacy')}
+        onRefundPolicy={() => setScreen('refund')}
+        onCancellationPolicy={() => setScreen('cancellation')}
+      />
+    );
+  }
+
+  if (screen === 'terms') {
+    return (
+      <TermsAndConditionsScreen
+        onBack={() => setScreen('settings')}
+      />
+    );
+  }
+
+  if (screen === 'privacy') {
+    return (
+      <PrivacyPolicyScreen
+        onBack={() => setScreen('settings')}
+      />
+    );
+  }
+
+  if (screen === 'refund') {
+    return (
+      <RefundPolicyScreen
+        onBack={() => setScreen('settings')}
+      />
+    );
+  }
+
+  if (screen === 'cancellation') {
+    return (
+      <CancellationPolicyScreen
+        onBack={() => setScreen('settings')}
+      />
+    );
   }
 
   if (screen === 'register') {
@@ -354,6 +423,10 @@ function MainApp({ onLogout, customerId }: { onLogout: () => void; customerId: n
         subScreen === 'orderHistory' ||
         subScreen === 'about' ||
         subScreen === 'help' ||
+        subScreen === 'terms' ||
+        subScreen === 'privacy' ||
+        subScreen === 'refund' ||
+        subScreen === 'cancellation' ||
         // subScreen === 'loyaltyPoints' ||
         subScreen === 'wishlist' ||
         subScreen === 'cart' ||
@@ -432,7 +505,48 @@ function MainApp({ onLogout, customerId }: { onLogout: () => void; customerId: n
   }
 
   if (subScreen === 'settings') {
-    return <SettingsScreen onBack={() => setSubScreen(null)} />;
+    return (
+      <SettingsScreen
+        onBack={() => setSubScreen(null)}
+        onNavigateToAddresses={() => setSubScreen('savedAddress')}
+        onTerms={() => setSubScreen('terms')}
+        onPrivacy={() => setSubScreen('privacy')}
+        onRefundPolicy={() => setSubScreen('refund')}
+        onCancellationPolicy={() => setSubScreen('cancellation')}
+      />
+    );
+  }
+
+  if (subScreen === 'terms') {
+    return (
+      <TermsAndConditionsScreen
+        onBack={() => setSubScreen(null)}
+      />
+    );
+  }
+
+  if (subScreen === 'privacy') {
+    return (
+      <PrivacyPolicyScreen
+        onBack={() => setSubScreen(null)}
+      />
+    );
+  }
+
+  if (subScreen === 'refund') {
+    return (
+      <RefundPolicyScreen
+        onBack={() => setSubScreen(null)}
+      />
+    );
+  }
+
+  if (subScreen === 'cancellation') {
+    return (
+      <CancellationPolicyScreen
+        onBack={() => setSubScreen(null)}
+      />
+    );
   }
 
   if (subScreen === 'feedback') {
@@ -726,6 +840,10 @@ function MainApp({ onLogout, customerId }: { onLogout: () => void; customerId: n
             onResetPassword={() => setSubScreen('resetPassword')}
             onAbout={() => setSubScreen('about')}
             onHelp={() => setSubScreen('help')}
+            onTerms={() => setSubScreen('terms')}
+            onPrivacy={() => setSubScreen('privacy')}
+            onRefundPolicy={() => setSubScreen('refund')}
+            onCancellationPolicy={() => setSubScreen('cancellation')}
           />
         )}
       </View>
@@ -795,7 +913,7 @@ function TabItem({
         source={isActive ? activeIcon : icon}
         style={[
           styles.tabIconImage,
-          !isActive && { tintColor: colors.textMuted },
+          !isActive && { tintColor: colors.textSecondary },
         ]}
         resizeMode="contain"
       />
@@ -803,7 +921,7 @@ function TabItem({
         style={[
           styles.tabLabel,
           {
-            color: isActive ? colors.primary : colors.text,
+            color: isActive ? colors.primary : colors.textSecondary,
             fontFamily: colors.fontSemiBold,
           },
         ]}

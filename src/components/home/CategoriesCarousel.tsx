@@ -177,7 +177,7 @@ function CategoriesCarousel({
           >
             <Image
               source={Images.backArrow1}
-              style={[styles.arrowIcon, { tintColor: colors.darkBrown || '#3B2B20' }]}
+              style={[styles.arrowIcon, { tintColor: colors.text }]}
               resizeMode="contain"
             />
           </TouchableOpacity>
@@ -195,7 +195,7 @@ function CategoriesCarousel({
               style={[
                 styles.arrowIcon,
                 {
-                  tintColor: colors.darkBrown || '#3B2B20',
+                  tintColor: colors.text,
                   transform: [{ rotate: '180deg' }],
                 },
               ]}
@@ -237,7 +237,7 @@ const createStyles = (colors: any) =>
       width: sw(36),
       height: sw(36),
       borderRadius: sw(18),
-      backgroundColor: 'rgba(255, 255, 255, 0.88)',
+      backgroundColor: colors.card,
       justifyContent: 'center',
       alignItems: 'center',
       shadowColor: '#000',

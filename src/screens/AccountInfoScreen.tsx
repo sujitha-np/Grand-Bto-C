@@ -481,7 +481,7 @@ const createStyles = (colors: any, insets: any) =>
     editIcon: {
       width: sw(20),
       height: sw(20),
-      tintColor: '#3B2B20',
+      tintColor: colors.text,
     },
     scrollContent: {
       paddingHorizontal: sw(20),

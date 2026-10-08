@@ -20,6 +20,10 @@ import { settingsService } from '../services/api/settings';
 import { notificationService } from '../services/api/notification';
 import { aboutService } from '../services/api/about';
 import { contactService } from '../services/api/contact';
+import { termsService } from '../services/api/terms';
+import { privacyService } from '../services/api/privacy';
+import { refundService } from '../services/api/refund';
+import { cancellationService } from '../services/api/cancellation';
 import Toast from 'react-native-toast-message';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -835,11 +839,13 @@ export const useApplyPromocode = () => {
       grandTotal: string | number;
       customerId: string;
       promoCode: string;
+      cartId?: string | number;
     }) =>
       promocodeService.applyPromocode(
         params.grandTotal,
         params.customerId,
         params.promoCode,
+        params.cartId,
       ),
     onSuccess: data => {
       Toast.show({
@@ -981,6 +987,42 @@ export const useContact = () => {
     staleTime: 10 * 60 * 1000,
   });
 };
+
+export const useTerms = () => {
+  return useQuery({
+    queryKey: ['terms'],
+    queryFn: () => termsService.getTerms(),
+    staleTime: 10 * 60 * 1000,
+  });
+};
+
+export const usePrivacyPolicy = () => {
+  return useQuery({
+    queryKey: ['privacyPolicy'],
+    queryFn: () => privacyService.getPrivacyPolicy(),
+    staleTime: 10 * 60 * 1000,
+  });
+};
+
+export const useRefundPolicy = () => {
+  return useQuery({
+    queryKey: ['refundPolicy'],
+    queryFn: () => refundService.getRefundPolicy(),
+    staleTime: 10 * 60 * 1000,
+  });
+};
+
+export const useCancellationPolicy = () => {
+  return useQuery({
+    queryKey: ['cancellationPolicy'],
+    queryFn: () => cancellationService.getCancellationPolicy(),
+    staleTime: 10 * 60 * 1000,
+  });
+};
+
+
+
+
 
 
 

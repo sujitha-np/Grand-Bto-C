@@ -85,7 +85,7 @@ function HelpScreen({ onBack }: HelpScreenProps) {
       />
 
       {/* Header */}
-      <Header title={t('account.help', 'Help')} onBack={onBack} />
+      <Header title={t('account.help', 'Help & Support')} onBack={onBack} />
 
       {isLoading ? (
         <View style={styles.loadingContainer}>

@@ -117,7 +117,11 @@
     "orderHistory": "Order History",
     "settings": "Settings",
     "about": "About",
-    "help": "Help",
+    "help": "Help & Support",
+    "terms": "Terms & Conditions",
+    "privacy": "Privacy Policy",
+    "refundPolicy": "Refund Policy",
+    "cancellationPolicy": "Cancellation Policy",
     "logout": "Log out",
     "resetPassword": "Reset Password"
   },
@@ -257,5 +261,15 @@
     "noOrders": "No orders found for this date",
     "orderedOn": "Ordered on",
     "delivery": "Delivery"
+  },
+  "legal": {
+    "termsTitle": "Terms and Conditions",
+    "privacyTitle": "Privacy Policy",
+    "refundTitle": "Refund Policy",
+    "cancellationTitle": "Cancellation Policy",
+    "lastUpdated": "Last updated: September 2026",
+    "contactSupport": "Questions about our policies?",
+    "contactSupportDesc": "If you have any questions or concerns regarding our policies, feel free to contact us.",
+    "contactUs": "Contact Support"
   }
 }

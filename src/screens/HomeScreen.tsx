@@ -624,6 +624,7 @@ const createStyles = (colors: any, insets: any) =>
     headerIcon: {
       width: sw(20),
       height: sw(20),
+      tintColor: colors.text,
     },
     headerTitle: {
       fontSize: fs(31),
@@ -641,7 +642,12 @@ const createStyles = (colors: any, insets: any) =>
       marginTop: sh(24),
       backgroundColor: colors.inputBackground || colors.card,
     },
-    searchIconImage: { width: sw(18), height: sw(18), marginRight: sw(8) },
+    searchIconImage: {
+      width: sw(18),
+      height: sw(18),
+      marginRight: sw(8),
+      tintColor: colors.textSecondary,
+    },
     searchInput: {
       flex: 1,
       fontSize: fs(14),

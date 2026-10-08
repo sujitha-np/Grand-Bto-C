@@ -634,7 +634,12 @@ const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
             onApply={code => {
               if (customerId) {
                 applyPromocode(
-                  { grandTotal: totalAmount, customerId, promoCode: code },
+                  {
+                    grandTotal: totalAmount,
+                    customerId,
+                    promoCode: code,
+                    cartId,
+                  },
                   {
                     onSuccess: res => {
                       setPromoDiscount(res.discount ?? 0);

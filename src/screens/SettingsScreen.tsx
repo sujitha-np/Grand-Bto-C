@@ -3,6 +3,7 @@ import {
   Alert,
   I18nManager,
   Image,
+  ScrollView,
   StatusBar,
   StyleSheet,
   Text,
@@ -26,9 +27,20 @@ import { Header } from '../components/common';
 interface SettingsScreenProps {
   onBack: () => void;
   onNavigateToAddresses?: () => void;
+  onTerms?: () => void;
+  onPrivacy?: () => void;
+  onRefundPolicy?: () => void;
+  onCancellationPolicy?: () => void;
 }
 
-function SettingsScreen({ onBack, onNavigateToAddresses }: SettingsScreenProps) {
+function SettingsScreen({
+  onBack,
+  onNavigateToAddresses,
+  onTerms,
+  onPrivacy,
+  onRefundPolicy,
+  onCancellationPolicy,
+}: SettingsScreenProps) {
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
@@ -104,7 +116,10 @@ function SettingsScreen({ onBack, onNavigateToAddresses }: SettingsScreenProps) 
         <View style={styles.headerSpacer} />
       </View> */}
 
-      <View style={styles.menuList}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={[styles.menuList, { paddingBottom: insets.bottom + sh(30) }]}
+      >
         {/* Saved Address */}
         <TouchableOpacity
           style={styles.menuItem}
@@ -198,7 +213,101 @@ function SettingsScreen({ onBack, onNavigateToAddresses }: SettingsScreenProps) 
           </View>
           <Text style={styles.menuValue}>Qatar</Text>
         </TouchableOpacity>
-      </View>
+
+        {/* Terms & Conditions */}
+        {onTerms && (
+          <TouchableOpacity
+            style={styles.menuItem}
+            activeOpacity={0.7}
+            onPress={onTerms}
+          >
+            <View style={styles.menuLeft}>
+              <Image
+                source={Images.orderSummary}
+                style={styles.menuIconImage}
+                resizeMode="contain"
+              />
+              <Text style={styles.menuLabel}>{t('account.terms')}</Text>
+            </View>
+            <Image
+              source={Images.arrowRight}
+              style={styles.chevronIcon}
+              resizeMode="contain"
+            />
+          </TouchableOpacity>
+        )}
+
+        {/* Privacy Policy */}
+        {onPrivacy && (
+          <TouchableOpacity
+            style={styles.menuItem}
+            activeOpacity={0.7}
+            onPress={onPrivacy}
+          >
+            <View style={styles.menuLeft}>
+              <Image
+                source={Images.lock}
+                style={styles.menuIconImage}
+                resizeMode="contain"
+              />
+              <Text style={styles.menuLabel}>{t('account.privacy')}</Text>
+            </View>
+            <Image
+              source={Images.arrowRight}
+              style={styles.chevronIcon}
+              resizeMode="contain"
+            />
+          </TouchableOpacity>
+        )}
+
+        {/* Refund Policy */}
+        {onRefundPolicy && (
+          <TouchableOpacity
+            style={styles.menuItem}
+            activeOpacity={0.7}
+            onPress={onRefundPolicy}
+          >
+            <View style={styles.menuLeft}>
+              <Image
+                source={Images.orderHistory}
+                style={styles.menuIconImage}
+                resizeMode="contain"
+              />
+              <Text style={styles.menuLabel}>{t('account.refundPolicy')}</Text>
+            </View>
+            <Image
+              source={Images.arrowRight}
+              style={styles.chevronIcon}
+              resizeMode="contain"
+            />
+          </TouchableOpacity>
+        )}
+
+        {/* Cancellation Policy */}
+        {onCancellationPolicy && (
+          <TouchableOpacity
+            style={styles.menuItem}
+            activeOpacity={0.7}
+            onPress={onCancellationPolicy}
+          >
+            <View style={styles.menuLeft}>
+              <Image
+                source={Images.trash}
+                style={styles.menuIconImage}
+                resizeMode="contain"
+              />
+              <Text style={styles.menuLabel}>
+                {t('account.cancellationPolicy')}
+              </Text>
+            </View>
+            <Image
+              source={Images.arrowRight}
+              style={styles.chevronIcon}
+              resizeMode="contain"
+            />
+          </TouchableOpacity>
+        )}
+      </ScrollView>
     </View>
   );
 }
@@ -264,6 +373,7 @@ const createStyles = (colors: any, insets: any) =>
     notificationIcon: {
       width: sw(24),
       height: sw(24),
+      tintColor: colors.text,
       marginRight: sw(16),
     },
     menuLabel: {
@@ -303,6 +413,11 @@ const createStyles = (colors: any, insets: any) =>
     toggleThumbActive: {
       left: sw(24),
       backgroundColor: '#FF7B00',
+    },
+    chevronIcon: {
+      width: sw(14),
+      height: sw(14),
+      tintColor: colors.textMuted,
     },
   });
 

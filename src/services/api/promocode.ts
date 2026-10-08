@@ -44,12 +44,16 @@ export const promocodeService = {
     grandTotal: string | number,
     customerId: string,
     promoCode: string,
+    cartId?: string | number,
   ) => {
     const token = await AsyncStorage.getItem('userToken');
     const formData = new FormData();
     formData.append('grand_total', String(grandTotal));
     formData.append('customer_id', customerId);
     formData.append('promo_code', promoCode);
+    if (cartId !== undefined && cartId !== null && cartId !== '') {
+      formData.append('cart_id', String(cartId));
+    }
 
     const response = await fetch(`${BASE_URL}/api/customer/validate-promo-code`, {
       method: 'POST',

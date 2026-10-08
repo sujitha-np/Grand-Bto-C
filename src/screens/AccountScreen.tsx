@@ -33,6 +33,10 @@ interface AccountScreenProps {
   onResetPassword?: () => void;
   onAbout?: () => void;
   onHelp?: () => void;
+  onTerms?: () => void;
+  onPrivacy?: () => void;
+  onRefundPolicy?: () => void;
+  onCancellationPolicy?: () => void;
 }
 
 function AccountScreen({
@@ -46,6 +50,10 @@ function AccountScreen({
   onResetPassword,
   onAbout,
   onHelp,
+  onTerms,
+  onPrivacy,
+  onRefundPolicy,
+  onCancellationPolicy,
 }: AccountScreenProps) {
   const { t } = useTranslation();
   const colors = useTheme();
@@ -111,6 +119,10 @@ function AccountScreen({
     { id: '8', title: t('account.resetPassword'), icon: Images.lock },
     { id: '6', title: t('account.about'), icon: Images.about },
     { id: '7', title: t('account.help'), icon: Images.help },
+    { id: '9', title: t('account.terms'), icon: Images.orderSummary },
+    { id: '10', title: t('account.privacy'), icon: Images.lock },
+    { id: '11', title: t('account.refundPolicy'), icon: Images.orderHistory },
+    { id: '12', title: t('account.cancellationPolicy'), icon: Images.trash },
   ];
 
   const handleLogout = async () => {
@@ -234,6 +246,14 @@ function AccountScreen({
                   onHelp && onHelp();
                 } else if (item.id === '8') {
                   onResetPassword && onResetPassword();
+                } else if (item.id === '9') {
+                  onTerms && onTerms();
+                } else if (item.id === '10') {
+                  onPrivacy && onPrivacy();
+                } else if (item.id === '11') {
+                  onRefundPolicy && onRefundPolicy();
+                } else if (item.id === '12') {
+                  onCancellationPolicy && onCancellationPolicy();
                 }
               }}
             >
@@ -331,6 +351,7 @@ const createStyles = (colors: any, insets: any) =>
     helpIcon: {
       width: sw(20),
       height: sw(20),
+      tintColor: colors.text,
     },
     statsContainer: {
       flexDirection: 'row',

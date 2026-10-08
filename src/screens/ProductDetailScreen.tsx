@@ -586,6 +586,7 @@ const createStyles = (colors: any, insets: any) =>
     backIcon: {
       width: sw(20),
       height: sw(20),
+      tintColor: colors.text,
     },
 
     rightActions: {
