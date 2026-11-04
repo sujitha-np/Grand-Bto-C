@@ -6,7 +6,7 @@ import { fs, sw, sh } from '../../utils/responsive';
 interface PaymentFailedViewProps {
   paymentError: string;
   createdOrderUniqueId: string | null;
-  createdOrderId: number | null;
+  createdOrderId: number | string | null;
   onRetryPayment: () => void;
   onBackToCheckout: () => void;
 }

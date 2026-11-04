@@ -12,7 +12,7 @@ import { useTheme } from '../../hooks/useTheme';
 import { fs, sw, sh } from '../../utils/responsive';
 import { Department } from '../../services/api/department';
 import { BASE_URL } from '../../constants/api';
-import { prefetchDepartmentsImages } from '../../utils/imagePrefetch';
+import { prefetchDepartmentsImages, getFullImageUrl } from '../../utils/imagePrefetch';
 
 interface CategoriesSectionProps {
   departments: Department[];
@@ -115,15 +115,20 @@ function CategoriesSection({
                     { backgroundColor: COLORS[i % COLORS.length] },
                   ]}
                 >
-                  <Image
-                    source={{
-                      uri: `${BASE_URL}${dept.image}`,
-                      cache: 'force-cache',
-                    }}
-                    style={styles.categoryImageImg}
-                    resizeMode="cover"
-                    fadeDuration={0}
-                  />
+                  <Text style={styles.categoryImagePlaceholderText}>
+                    {getDepartmentName(dept).charAt(0).toUpperCase()}
+                  </Text>
+                  {Boolean(dept.image) && (
+                    <Image
+                      source={{
+                        uri: getFullImageUrl(dept.image)!,
+                        cache: 'force-cache',
+                      }}
+                      style={styles.categoryImageImg}
+                      resizeMode="cover"
+                      fadeDuration={0}
+                    />
+                  )}
                 </View>
                 <Text
                   style={[
@@ -182,8 +187,16 @@ const createStyles = (colors: any) =>
       alignItems: 'center',
       marginBottom: sh(6),
       overflow: 'hidden',
+      position: 'relative',
+    },
+    categoryImagePlaceholderText: {
+      fontSize: fs(24),
+      color: '#FFFFFF',
+      fontFamily: colors.fontBold || 'System',
+      fontWeight: '700',
     },
     categoryImageImg: {
+      position: 'absolute',
       width: '100%',
       height: '100%',
     },

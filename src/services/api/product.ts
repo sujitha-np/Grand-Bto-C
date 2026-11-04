@@ -1,6 +1,7 @@
 import apiClient from './client';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BASE_URL } from '../../constants/api';
+import { prefetchProductsImages } from '../../utils/imagePrefetch';
 
 export interface Product {
   id: number;
@@ -125,6 +126,10 @@ export const productService = {
         throw new Error('Failed to fetch products');
       }
 
+      if (data?.data && Array.isArray(data.data)) {
+        prefetchProductsImages(data.data);
+      }
+
       return data;
     } catch (error: any) {
       console.log('Products API error:', error);
@@ -150,6 +155,10 @@ export const productService = {
       if (data?.success === false || data?.error) {
         console.log('API returned success:false or error:', data);
         throw new Error('Failed to fetch products by department');
+      }
+
+      if (data?.data && Array.isArray(data.data)) {
+        prefetchProductsImages(data.data);
       }
 
       return data;
@@ -178,6 +187,10 @@ export const productService = {
       if (data?.success === false || data?.error) {
         console.log('API returned success:false or error:', data);
         throw new Error('Failed to fetch products by category');
+      }
+
+      if (data?.data && Array.isArray(data.data)) {
+        prefetchProductsImages(data.data);
       }
 
       return data;
@@ -219,6 +232,10 @@ export const productService = {
       if (!response.ok || data?.success === false || data?.error) {
         console.log('API returned success:false or error:', data);
         throw new Error('Failed to search products');
+      }
+
+      if (data?.data && Array.isArray(data.data)) {
+        prefetchProductsImages(data.data);
       }
 
       return data;

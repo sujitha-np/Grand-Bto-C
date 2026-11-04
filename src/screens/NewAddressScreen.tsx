@@ -35,7 +35,7 @@ type AddressType = 'house' | 'apartment' | 'office';
 
 function NewAddressScreen({
   onBack,
-  onSave,
+  onSave: _onSave,
   editAddress,
   onAddNew,
 }: NewAddressScreenProps) {
@@ -65,8 +65,8 @@ function NewAddressScreen({
             t('newAddress.invalidPhone', 'Please enter a valid phone number'),
           ),
         additionalDirections: yup.string().required(t('newAddress.required')),
-        aptNumber: yup.string().notRequired(),
-        floor: yup.string().notRequired(),
+        aptNumber: yup.string().required(t('newAddress.required')),
+        floor: yup.string().required(t('newAddress.required')),
       }),
     [t],
   );
@@ -119,9 +119,9 @@ function NewAddressScreen({
     if (editAddress) {
       console.log('=== Populating form with edit address ===', editAddress);
       setSelectedType((editAddress.address_type as AddressType) || 'office');
-      setLabel(editAddress.label || '');
+      setLabel(editAddress.label || editAddress.address_label || '');
       setBuildingName(editAddress.building || '');
-      setAptNumber(editAddress.apartment || '');
+      setAptNumber(editAddress.apartment || editAddress.flat || '');
       setFloor(editAddress.floor || '');
       setStreet(editAddress.street || '');
       setPhoneNumber(editAddress.phone_no || editAddress.phone || '');
@@ -183,11 +183,12 @@ function NewAddressScreen({
         phoneNo: formData.phoneNumber,
         building: formData.buildingName,
         street: formData.street,
+        zone: editAddress?.zone || '1',
         addressType: selectedType,
         label: formData.label,
         additionalDirections: formData.additionalDirections,
-        apartment: formData.aptNumber || undefined,
-        floor: formData.floor || undefined,
+        apartment: formData.aptNumber,
+        floor: formData.floor,
         coordinates: editAddress?.coordinates || '0,0',
       };
 
@@ -492,23 +493,45 @@ function NewAddressScreen({
           <View style={[styles.fieldContainer, styles.halfField]}>
             <Text style={styles.fieldLabel}>{t('newAddress.aptNumber')}</Text>
             <TextInput
-              style={styles.textInput}
+              style={[
+                styles.textInput,
+                errors.aptNumber && styles.textInputError,
+              ]}
               placeholder={t('newAddress.aptNumberPlaceholder')}
               placeholderTextColor={colors.placeholderGray}
               value={aptNumber}
-              onChangeText={setAptNumber}
+              onChangeText={text => {
+                setAptNumber(text);
+                if (errors.aptNumber) {
+                  setErrors(prev => ({ ...prev, aptNumber: '' }));
+                }
+              }}
             />
+            {errors.aptNumber ? (
+              <Text style={styles.errorText}>{errors.aptNumber}</Text>
+            ) : null}
           </View>
 
           <View style={[styles.fieldContainer, styles.halfField]}>
             <Text style={styles.fieldLabel}>{t('newAddress.floor')}</Text>
             <TextInput
-              style={styles.textInput}
+              style={[
+                styles.textInput,
+                errors.floor && styles.textInputError,
+              ]}
               placeholder={t('newAddress.floorPlaceholder')}
               placeholderTextColor={colors.placeholderGray}
               value={floor}
-              onChangeText={setFloor}
+              onChangeText={text => {
+                setFloor(text);
+                if (errors.floor) {
+                  setErrors(prev => ({ ...prev, floor: '' }));
+                }
+              }}
             />
+            {errors.floor ? (
+              <Text style={styles.errorText}>{errors.floor}</Text>
+            ) : null}
           </View>
         </View>
 

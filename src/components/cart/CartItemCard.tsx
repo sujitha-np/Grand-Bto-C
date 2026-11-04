@@ -5,6 +5,7 @@ import { fs, sw, sh } from '../../utils/responsive';
 import { Images } from '../../assets/images';
 import { BASE_URL } from '../../constants/api';
 import { CartItem } from '../../services/api/cart';
+import { AppImage } from '../common';
 
 interface CartItemCardProps {
   item: CartItem;
@@ -26,8 +27,8 @@ export default function CartItemCard({
 
   return (
     <View style={[styles.container, { borderBottomColor: colors.borderSubtle }]}>
-      <Image
-        source={{ uri: `${BASE_URL}${item.image}` }}
+      <AppImage
+        uri={item.image}
         style={styles.image}
         resizeMode="cover"
       />

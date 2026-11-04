@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef, useMemo } from 'react';
 import {
   View,
   Text,
@@ -9,18 +9,30 @@ import {
   Linking,
   AppState,
   AppStateStatus,
+  Platform,
+  Image,
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../hooks/useTheme';
 import { fs, sw, sh } from '../utils/responsive';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useCart, useCheckout, useApplyPromocode, useCheckoutDetails } from '../hooks/queries';
+import {
+  useCart,
+  useCheckout,
+  useApplyPromocode,
+  useCheckoutDetails,
+  useRedeemLoyalty,
+  useLoyaltyPoints,
+} from '../hooks/queries';
 import Header from '../components/common/Header';
 import CouponSection from '../components/cart/CouponSection';
+import LoyaltySection from '../components/cart/LoyaltySection';
+import { Images } from '../assets/images';
 import { SavedAddress } from '../services/api/address';
 import { orderService } from '../services/api/order';
 import { cartService } from '../services/api/cart';
+import { LoyaltyRedeemData } from '../services/api/loyalty';
 import { useQueryClient } from '@tanstack/react-query';
 import Toast from 'react-native-toast-message';
 import { WebView } from 'react-native-webview';
@@ -50,7 +62,7 @@ const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
   onGoToHome,
   onGoToOrders,
 }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const colors = useTheme();
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
@@ -62,8 +74,13 @@ const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
   const [appliedPromoCode, setAppliedPromoCode] = useState<string>('');
   const [specialRequest, setSpecialRequest] = useState<string>('');
 
+  // Loyalty states
+  const [loyaltyDiscount, setLoyaltyDiscount] = useState<number>(0);
+  const [loyaltyData, setLoyaltyData] = useState<LoyaltyRedeemData | null>(null);
+  const [isLoyaltyApplied, setIsLoyaltyApplied] = useState<boolean>(false);
+
   // Online payment helper states
-  const [createdOrderId, setCreatedOrderId] = useState<number | null>(null);
+  const [createdOrderId, setCreatedOrderId] = useState<number | string | null>(null);
   const [paymentUrl, setPaymentUrl] = useState<string>('');
   const [isVerifyingPayment, setIsVerifyingPayment] = useState(false);
   const [paymentLoading, setPaymentLoading] = useState(true);
@@ -87,6 +104,47 @@ const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
     ? preorderDate.split(' ')[1].substring(0, 5)
     : '';
 
+  const formattedDeliveryDate = useMemo(() => {
+    if (!deliveryDate) return '';
+    try {
+      const parts = deliveryDate.trim().split('-');
+      if (parts.length === 3) {
+        const year = parseInt(parts[0], 10);
+        const month = parseInt(parts[1], 10) - 1;
+        const day = parseInt(parts[2], 10);
+        const d = new Date(year, month, day);
+        if (!isNaN(d.getTime())) {
+          return d.toLocaleDateString(i18n.language === 'ar' ? 'ar-QA' : 'en-US', {
+            weekday: 'short',
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric',
+          });
+        }
+      }
+      return deliveryDate;
+    } catch {
+      return deliveryDate;
+    }
+  }, [deliveryDate, i18n.language]);
+
+  const formattedDeliveryTime = useMemo(() => {
+    if (!deliveryTime) return '';
+    try {
+      const parts = deliveryTime.trim().split(':');
+      if (parts.length >= 2) {
+        const hour = parseInt(parts[0], 10);
+        const minute = parts[1];
+        const ampm = hour >= 12 && hour < 24 ? 'PM' : 'AM';
+        const displayHour = hour === 0 || hour === 24 ? 12 : hour > 12 ? hour - 12 : hour;
+        return `${displayHour}:${minute} ${ampm}`;
+      }
+      return deliveryTime;
+    } catch {
+      return deliveryTime;
+    }
+  }, [deliveryTime]);
+
   const { data: checkoutDetailsResponse, isLoading: loadingCheckout } = useCheckoutDetails(
     customerId,
     cartId,
@@ -97,6 +155,13 @@ const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
   const { mutate: placeOrder, isPending: placingOrder } = useCheckout();
   const { mutate: applyPromocode, isPending: applyingPromo } =
     useApplyPromocode();
+  const { mutate: redeemLoyalty, isPending: redeemingLoyalty } =
+    useRedeemLoyalty();
+
+  const { data: loyaltyPointsResponse, isLoading: loadingLoyaltyPoints } =
+    useLoyaltyPoints(customerId);
+  const availableLoyaltyPoints =
+    loyaltyPointsResponse?.data?.total_loyalty_points ?? 0;
 
   const cartData = (cartResponse?.data as any)?.cart;
   const checkoutData = checkoutDetailsResponse?.data;
@@ -104,6 +169,16 @@ const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
   const items = checkoutData?.cart_items || cartData?.items || [];
   const subtotal = checkoutData?.subtotal ?? cartData?.subtotal ?? 0;
   const totalAmount = checkoutData?.total_amount ?? cartData?.total_amount ?? 0;
+
+  const baseAmountAfterPromo =
+    promoDiscount > 0
+      ? (discountedTotal ?? Math.max(0, totalAmount - promoDiscount))
+      : totalAmount;
+
+  const finalPayableTotal =
+    isLoyaltyApplied && loyaltyData?.final_total !== undefined
+      ? loyaltyData.final_total
+      : Math.max(0, baseAmountAfterPromo - loyaltyDiscount);
 
   useEffect(() => {
     const fetchCustomer = async () => {
@@ -177,7 +252,7 @@ const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
   };
 
   const handleVerifyPayment = async (
-    orderId: number | null,
+    orderId: number | string | null,
     uniqueId: string | null = null,
     isSilent = false
   ): Promise<boolean> => {
@@ -220,6 +295,7 @@ const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
         });
         queryClient.invalidateQueries({ queryKey: ['cart'] });
         queryClient.invalidateQueries({ queryKey: ['orders'] });
+        queryClient.invalidateQueries({ queryKey: ['loyaltyPoints'] });
         
         clearSpecialRequestData();
 
@@ -262,8 +338,50 @@ const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
     }
   };
 
+  const handleRedeemLoyalty = () => {
+    if (!customerId) return;
+    const currentAmountAfterPromo =
+      promoDiscount > 0
+        ? (discountedTotal ?? Math.max(0, totalAmount - promoDiscount))
+        : totalAmount;
+
+    redeemLoyalty(
+      {
+        customer_id: customerId,
+        total_amount: totalAmount,
+        amount_after_promo: currentAmountAfterPromo,
+        use_loyalty: 1,
+      },
+      {
+        onSuccess: res => {
+          if (res.data) {
+            setLoyaltyData(res.data);
+            setLoyaltyDiscount(res.data.loyalty_discount ?? 0);
+            setIsLoyaltyApplied(true);
+          }
+        },
+      },
+    );
+  };
+
+  const handleRemoveLoyalty = () => {
+    setIsLoyaltyApplied(false);
+    setLoyaltyDiscount(0);
+    setLoyaltyData(null);
+    Toast.show({
+      type: 'info',
+      text1: t('checkout.loyaltyPoints', 'Loyalty Points'),
+      text2: 'Loyalty points redemption removed.',
+    });
+  };
+
   const handlePlaceOrder = () => {
     if (!customerId) return;
+
+    const isRedeemed = Boolean(
+      isLoyaltyApplied &&
+        (loyaltyDiscount > 0 || (loyaltyData?.loyalty_points_redeemed ?? 0) > 0),
+    );
 
     const orderPayload = {
       customer_id: customerId,
@@ -272,24 +390,45 @@ const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
       use_wallet: 0,
       payment_type: paymentMethod === 'cash' ? 1 : 2,
       promo_code: appliedPromoCode || undefined,
+      use_loyalty: isRedeemed ? 1 : 0,
     };
+
+    console.log('🛒 [CheckoutScreen] handlePlaceOrder called with payload:', orderPayload);
 
     placeOrder(
       orderPayload,
       {
         onSuccess: response => {
+          console.log('✅ [CheckoutScreen] placeOrder onSuccess:', response);
           if (response.requires_payment && response.data?.payment_url) {
-            setCreatedOrderId(response.data.order_id || null);
-            setCreatedOrderUniqueId(response.data.unique_id || (response.data as any).temp_order_id || null);
+            const rawOrderId = response.data.order_id || null;
+            const rawUniqueId =
+              response.data.unique_id ||
+              (response.data as any).temp_order_id ||
+              (typeof rawOrderId === 'string' && rawOrderId.startsWith('GRND')
+                ? rawOrderId
+                : null);
+
+            setCreatedOrderId(rawOrderId);
+            setCreatedOrderUniqueId(rawUniqueId);
             setPaymentError(null);
             setPaymentLoading(true);
             hasHttpErrorRef.current = false;
             paymentCompletedRef.current = false;
             setWebViewKey(prev => prev + 1);
             setPaymentUrl(response.data.payment_url);
+            console.log(
+              '💳 [CheckoutScreen] Opening payment WebView:',
+              response.data.payment_url,
+              'OrderId:',
+              rawOrderId,
+              'UniqueId:',
+              rawUniqueId,
+            );
           } else {
             queryClient.invalidateQueries({ queryKey: ['cart'] });
             queryClient.invalidateQueries({ queryKey: ['orders'] });
+            queryClient.invalidateQueries({ queryKey: ['loyaltyPoints'] });
             
             clearSpecialRequestData();
 
@@ -304,7 +443,7 @@ const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
           }
         },
         onError: error => {
-          console.error('Failed to place order:', error);
+          console.error('❌ [CheckoutScreen] Failed to place order:', error);
         },
       },
     );
@@ -343,16 +482,15 @@ const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
           meta.content = 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no';
           document.getElementsByTagName('head')[0].appendChild(meta);
         } catch(e) {}
-
-        try {
-          var bodyContent = document.body.innerText;
-          window.ReactNativeWebView.postMessage(bodyContent);
-        } catch(e) {}
         true;
       })();
     `;
 
-    const handlePaymentSuccess = (orderId: number | null, uniqueId: string | null = null) => {
+    const handlePaymentSuccess = (
+      orderId: number | string | null,
+      uniqueId: string | null = null,
+    ) => {
+      console.log('🎉 [CheckoutScreen] handlePaymentSuccess called:', { orderId, uniqueId });
       paymentCompletedRef.current = true;
       setPaymentUrl('');
       setPaymentError(null);
@@ -363,18 +501,30 @@ const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
       });
       queryClient.invalidateQueries({ queryKey: ['cart'] });
       queryClient.invalidateQueries({ queryKey: ['orders'] });
+      queryClient.invalidateQueries({ queryKey: ['loyaltyPoints'] });
 
       clearSpecialRequestData();
 
-      const displayId = uniqueId || (orderId && orderId === createdOrderId ? createdOrderUniqueId : null) || (orderId ? String(orderId) : null) || createdOrderUniqueId || 'success';
-      
+      const displayId =
+        uniqueId ||
+        (orderId && orderId === createdOrderId ? createdOrderUniqueId : null) ||
+        (orderId ? String(orderId) : null) ||
+        createdOrderUniqueId ||
+        'success';
+
       setCreatedOrderId(null);
       setCreatedOrderUniqueId(null);
       setSuccessOrderId(displayId);
     };
 
-    const handlePaymentFailure = (message?: string) => {
+    const handlePaymentFailure = (message?: string, source?: string) => {
       const errMsg = message || 'The payment process was unsuccessful or canceled.';
+      console.log(
+        `❌ [CheckoutScreen] handlePaymentFailure called [Source: ${source || 'unknown'}]:`,
+        errMsg,
+        'currentUrl:',
+        currentUrlRef.current,
+      );
       paymentCompletedRef.current = true;
       setPaymentError(errMsg);
       Toast.show({
@@ -387,6 +537,7 @@ const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
     const onMessageHandler = (event: any) => {
       try {
         const rawData = event.nativeEvent.data;
+        console.log('📩 [CheckoutScreen] onMessageHandler received:', rawData);
         let d: any;
         try {
           d = JSON.parse(rawData);
@@ -396,28 +547,61 @@ const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
 
         if (d && typeof d === 'object') {
           const innerData = d.data;
-          if (innerData && typeof innerData === 'object' && ('status' in innerData || 'payment_status' in innerData)) {
-            const statusVal = (innerData.status || innerData.payment_status || '').toString().toLowerCase();
-            const orderUniqueId = innerData.order_unique_id || innerData.unique_id || createdOrderUniqueId;
-            const orderIdNum = innerData.order_id || innerData.id || createdOrderId;
+          if (
+            innerData &&
+            typeof innerData === 'object' &&
+            ('status' in innerData || 'payment_status' in innerData)
+          ) {
+            const statusVal = (
+              innerData.status ||
+              innerData.payment_status ||
+              ''
+            )
+              .toString()
+              .toLowerCase();
+            const orderUniqueId =
+              innerData.order_unique_id ||
+              innerData.unique_id ||
+              createdOrderUniqueId;
+            const orderIdNum =
+              innerData.order_id || innerData.id || createdOrderId;
 
             if (statusVal === 'paid' || statusVal === 'success') {
               handlePaymentSuccess(orderIdNum, orderUniqueId);
-            } else {
-              handlePaymentFailure(d.message || `Payment status: ${innerData.status || innerData.payment_status}`);
+            } else if (
+              statusVal === 'failed' ||
+              statusVal === 'cancelled' ||
+              statusVal === 'canceled'
+            ) {
+              handlePaymentFailure(
+                d.message ||
+                  `Payment status: ${
+                    innerData.status || innerData.payment_status
+                  }`,
+                'onMessage innerData statusVal',
+              );
             }
           } else if (d.status === 'success') {
             const orderUniqueId = d.data?.order_id || d.unique_id || null;
             const orderIdNum = d.order_id || d.data?.order_id || createdOrderId;
-            handlePaymentSuccess(orderIdNum, orderUniqueId || createdOrderUniqueId);
+            handlePaymentSuccess(
+              orderIdNum,
+              orderUniqueId || createdOrderUniqueId,
+            );
           } else if (d.status === 'failed') {
-            handlePaymentFailure(d.message || 'Payment failed');
+            handlePaymentFailure(
+              d.message || 'Payment failed',
+              'onMessage d.status failed',
+            );
           } else if (d.success === true && !d.status) {
             const orderIdNum = d.order_id || createdOrderId;
             const uniqueId = d.unique_id || null;
             handlePaymentSuccess(orderIdNum, uniqueId || createdOrderUniqueId);
           } else if (d.success === false) {
-            handlePaymentFailure(d.message || d.error);
+            handlePaymentFailure(
+              d.message || d.error,
+              'onMessage d.success false',
+            );
           }
         }
       } catch (error) {
@@ -428,19 +612,30 @@ const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
     const handleNavigationStateChange = async (navState: any) => {
       const { url } = navState;
       currentUrlRef.current = url;
+      console.log('🧭 [WebView] Navigation State Change:', url, 'Loading:', navState.loading);
+
+      // Strip query parameters that might contain "error", "cancel" or "fail" as parameter NAMES (like errorUrl=... or cancelUrl=...)
+      const cleanedUrl = url.replace(/[?&](?:errorUrl|cancelUrl|failedUrl|error_url|cancel_url)=[^&#]*/gi, '');
 
       const isFailure =
-        url.includes('fail') ||
-        url.includes('cancel') ||
-        url.includes('error') ||
-        url.includes('decline') ||
-        url.includes('success=false') ||
-        url.includes('status=failed');
+        cleanedUrl.includes('/payment/fail') ||
+        cleanedUrl.includes('/payment/cancel') ||
+        cleanedUrl.includes('/payment/error') ||
+        cleanedUrl.includes('/fail') ||
+        cleanedUrl.includes('/cancel') ||
+        cleanedUrl.includes('/decline') ||
+        cleanedUrl.includes('success=false') ||
+        cleanedUrl.includes('status=failed') ||
+        cleanedUrl.includes('status=cancelled') ||
+        cleanedUrl.includes('status=canceled') ||
+        cleanedUrl.includes('payment_status=failed') ||
+        cleanedUrl.includes('result=failed');
 
       if (isFailure && !navState.loading) {
+        console.log('❌ [WebView] Navigation detected failure URL:', url);
         const reasonMatch = url.match(/[?&](?:message|error|reason)=([^&#]*)/);
         const reason = reasonMatch ? decodeURIComponent(reasonMatch[1]) : undefined;
-        handlePaymentFailure(reason);
+        handlePaymentFailure(reason, 'handleNavigationStateChange');
       }
     };
 
@@ -466,11 +661,29 @@ const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
           key={webViewKey}
           style={{ flex: 1 }}
           source={{ uri: paymentUrl }}
+          userAgent={
+            Platform.OS === 'ios'
+              ? 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1'
+              : 'Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Mobile Safari/537.36'
+          }
+          javaScriptEnabled={true}
+          domStorageEnabled={true}
+          thirdPartyCookiesEnabled={true}
+          sharedCookiesEnabled={true}
+          cacheEnabled={true}
+          mixedContentMode="always"
+          originWhitelist={['*']}
+          javaScriptCanOpenWindowsAutomatically={true}
+          setSupportMultipleWindows={false}
+          allowsInlineMediaPlayback={true}
+          startInLoadingState={false}
           onLoadStart={() => {
+            console.log('🌐 [WebView] onLoadStart');
             setPaymentLoading(true);
             hasHttpErrorRef.current = false;
           }}
           onLoadEnd={() => {
+            console.log('🌐 [WebView] onLoadEnd for URL:', currentUrlRef.current);
             setPaymentLoading(false);
             const currentUrl = currentUrlRef.current;
             const isCallback =
@@ -478,6 +691,7 @@ const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
               !currentUrl.includes('fail') && !currentUrl.includes('error') && !currentUrl.includes('cancel');
 
             if (isCallback && webViewRef.current) {
+              console.log('🎯 [WebView] Callback URL detected! Injecting listener and verifying payment...');
               webViewRef.current.injectJavaScript(`
                 setTimeout(function() {
                   window.ReactNativeWebView.postMessage(document.body.innerText);
@@ -493,48 +707,57 @@ const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
                     handlePaymentSuccess(createdOrderId, createdOrderUniqueId);
                   } else {
                     hasHttpErrorRef.current = true;
-                    handlePaymentFailure('The payment process was unsuccessful or canceled.');
+                    handlePaymentFailure('The payment process was unsuccessful or canceled.', 'onLoadEnd fallback');
                   }
                 }
               }, 4000);
             }
           }}
-          injectedJavaScript={injectedScript}
           onMessage={onMessageHandler}
           onNavigationStateChange={handleNavigationStateChange}
-          scalesPageToFit={true}
           onError={(syntheticEvent) => {
+            const { nativeEvent } = syntheticEvent;
+            console.log('⚠️ [WebView] onError:', nativeEvent);
+            // Ignore NSURLErrorCancelled (-999 on iOS is standard on navigation redirects)
+            // and 102 (WebKit frame load interrupted)
+            if (nativeEvent.code === -999 || nativeEvent.code === 102) {
+              return;
+            }
             hasHttpErrorRef.current = true;
-            handlePaymentFailure('The payment process was unsuccessful or canceled.');
+            handlePaymentFailure(nativeEvent.description || 'The payment process was unsuccessful or canceled.', 'onError');
           }}
           onHttpError={async (syntheticEvent) => {
             const { nativeEvent } = syntheticEvent;
             const errorUrl = nativeEvent.url || '';
             const statusCode = nativeEvent.statusCode;
+            console.log('⚠️ [WebView] onHttpError status:', statusCode, 'url:', errorUrl);
 
-            if (statusCode >= 400) {
-              const isCallbackUrl =
-                errorUrl.includes('/success') ||
-                errorUrl.includes('success=true') ||
-                errorUrl.includes('/callback');
+            // ONLY handle HTTP error if it happened on the callback URL!
+            // Never fail payment on subresources (fonts, favicons, analytics, 403 challenge, etc.)
+            const isCallbackUrl =
+              errorUrl.includes('/success') ||
+              errorUrl.includes('success=true') ||
+              errorUrl.includes('/callback');
 
-              if (isCallbackUrl) {
-                hasHttpErrorRef.current = true; // prevent default success flow
-                setPaymentLoading(true);
-                const verified = await handleVerifyPayment(createdOrderId, createdOrderUniqueId, true);
-                if (verified) {
-                  handlePaymentSuccess(createdOrderId, createdOrderUniqueId);
-                  return;
-                }
+            if (statusCode >= 400 && isCallbackUrl) {
+              console.log('⚠️ [WebView] HTTP Error on callback URL! Verifying order status...');
+              hasHttpErrorRef.current = true; // prevent default success flow
+              setPaymentLoading(true);
+              const verified = await handleVerifyPayment(createdOrderId, createdOrderUniqueId, true);
+              if (verified) {
+                handlePaymentSuccess(createdOrderId, createdOrderUniqueId);
+                return;
+              } else {
+                handlePaymentFailure('The payment process was unsuccessful or canceled.', 'onHttpError callback');
               }
-
-              hasHttpErrorRef.current = true;
-              handlePaymentFailure('The payment process was unsuccessful or canceled.');
             }
           }}
         />
         {paymentLoading && (
-          <View style={[StyleSheet.absoluteFill, { justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.7)' }]}>
+          <View
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFill, { justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.3)' }]}
+          >
             <ActivityIndicator size="large" color={colors.primary} />
           </View>
         )}
@@ -593,6 +816,7 @@ const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
           { paddingBottom: insets.bottom + sh(100) },
         ]}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
       >
         {/* Delivery Address Section */}
         <View style={[styles.section, { backgroundColor: colors.card }]}>
@@ -600,9 +824,21 @@ const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
             {t('checkout.deliveryAddress')}
           </Text>
           <View style={styles.addressContainer}>
-            <Text style={[styles.addressName, { color: colors.text }]}>
-              {selectedAddress.name}
-            </Text>
+            {selectedAddress.label || selectedAddress.address_label ? (
+              <Text style={[styles.addressName, { color: colors.text }]}>
+                {selectedAddress.label || selectedAddress.address_label}
+              </Text>
+            ) : null}
+            {selectedAddress.name ? (
+              <Text
+                style={[
+                  styles.addressText,
+                  { color: colors.text, fontWeight: '500' },
+                ]}
+              >
+                {selectedAddress.name}
+              </Text>
+            ) : null}
             <Text style={[styles.addressText, { color: colors.textMuted }]}>
               {[
                 selectedAddress.apartment,
@@ -624,6 +860,52 @@ const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
           </View>
         </View>
 
+        {/* Delivery Date & Time Section */}
+        {preorderDate ? (
+          <View style={[styles.section, { backgroundColor: colors.card }]}>
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>
+              {t('checkout.deliverySchedule')}
+            </Text>
+            <View style={styles.deliveryScheduleContainer}>
+              <View
+                style={[
+                  styles.deliveryScheduleIconContainer,
+                  { backgroundColor: colors.primary + '15' },
+                ]}
+              >
+                <Image
+                  source={Images.calendar}
+                  style={[
+                    styles.deliveryScheduleIcon,
+                    { tintColor: colors.primary },
+                  ]}
+                  resizeMode="contain"
+                />
+              </View>
+              <View style={styles.deliveryScheduleDetails}>
+                <Text
+                  style={[
+                    styles.deliveryScheduleDate,
+                    { color: colors.text },
+                  ]}
+                >
+                  {formattedDeliveryDate || deliveryDate}
+                </Text>
+                {formattedDeliveryTime ? (
+                  <Text
+                    style={[
+                      styles.deliveryScheduleTime,
+                      { color: colors.primary },
+                    ]}
+                  >
+                    {formattedDeliveryTime}
+                  </Text>
+                ) : null}
+              </View>
+            </View>
+          </View>
+        ) : null}
+
         {/* Promo Code Section */}
         <View style={[styles.section, { backgroundColor: colors.card }]}>
           <CouponSection
@@ -642,16 +924,56 @@ const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
                   },
                   {
                     onSuccess: res => {
-                      setPromoDiscount(res.discount ?? 0);
-                      setDiscountedTotal(
-                        res.grand_total_after_discount ?? null,
-                      );
+                      const newDiscount = res.discount ?? 0;
+                      const newDiscountedTotal =
+                        res.grand_total_after_discount ?? null;
+                      setPromoDiscount(newDiscount);
+                      setDiscountedTotal(newDiscountedTotal);
                       setAppliedPromoCode(code);
+
+                      // If loyalty is already applied, recalculate loyalty with new amount_after_promo
+                      if (isLoyaltyApplied) {
+                        const newAmountAfterPromo =
+                          newDiscountedTotal ??
+                          Math.max(0, totalAmount - newDiscount);
+                        redeemLoyalty(
+                          {
+                            customer_id: customerId,
+                            total_amount: totalAmount,
+                            amount_after_promo: newAmountAfterPromo,
+                            use_loyalty: 1,
+                          },
+                          {
+                            onSuccess: loyRes => {
+                              if (loyRes.data) {
+                                setLoyaltyData(loyRes.data);
+                                setLoyaltyDiscount(
+                                  loyRes.data.loyalty_discount ?? 0,
+                                );
+                              }
+                            },
+                          },
+                        );
+                      }
                     },
                   },
                 );
               }
             }}
+          />
+        </View>
+
+        {/* Loyalty Points Section */}
+        <View style={[styles.section, { backgroundColor: colors.card }]}>
+          <LoyaltySection
+            colors={colors}
+            availablePoints={availableLoyaltyPoints}
+            loadingPoints={loadingLoyaltyPoints}
+            onRedeem={handleRedeemLoyalty}
+            onRemove={handleRemoveLoyalty}
+            isRedeeming={redeemingLoyalty}
+            isRedeemed={isLoyaltyApplied}
+            redeemedData={loyaltyData}
           />
         </View>
 
@@ -707,12 +1029,35 @@ const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
               </Text>
             </View>
           )}
+          {isLoyaltyApplied && loyaltyDiscount > 0 && (
+            <View style={styles.summaryRow}>
+              <Text
+                style={[
+                  styles.summaryLabel,
+                  { color: colors.success || '#2E7D32' },
+                ]}
+              >
+                {t('checkout.loyaltyDiscount', 'Loyalty Discount')}
+                {loyaltyData?.loyalty_points_redeemed
+                  ? ` (${loyaltyData.loyalty_points_redeemed} pts)`
+                  : ''}
+              </Text>
+              <Text
+                style={[
+                  styles.summaryValue,
+                  { color: colors.success || '#2E7D32' },
+                ]}
+              >
+                - QAR {loyaltyDiscount.toFixed(2)}
+              </Text>
+            </View>
+          )}
           <View style={styles.summaryRow}>
             <Text style={[styles.summaryLabelBold, { color: colors.text }]}>
               {t('checkout.total')}
             </Text>
             <Text style={[styles.summaryValueBold, { color: colors.primary }]}>
-              QAR {(discountedTotal ?? totalAmount).toFixed(2)}
+              QAR {finalPayableTotal.toFixed(2)}
             </Text>
           </View>
         </View>
@@ -881,6 +1226,35 @@ const styles = StyleSheet.create({
   },
   addressPhone: {
     fontSize: fs(14),
+  },
+  deliveryScheduleContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  deliveryScheduleIconContainer: {
+    width: sw(44),
+    height: sw(44),
+    borderRadius: sw(12),
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: sw(12),
+  },
+  deliveryScheduleIcon: {
+    width: sw(22),
+    height: sw(22),
+  },
+  deliveryScheduleDetails: {
+    flex: 1,
+    justifyContent: 'center',
+    gap: sh(2),
+  },
+  deliveryScheduleDate: {
+    fontSize: fs(15),
+    fontWeight: '600',
+  },
+  deliveryScheduleTime: {
+    fontSize: fs(14),
+    fontWeight: '600',
   },
   orderItem: {
     flexDirection: 'row',

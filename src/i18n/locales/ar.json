@@ -1,7 +1,8 @@
 {
   "common": {
     "outOfStock": "نفدت الكمية",
-    "unavailable": "غير متوفر"
+    "unavailable": "غير متوفر",
+    "specialRequestRequired": "يرجى إدخال طلبك الخاص"
   },
   "splash": {
     "getStarted": "ابدأ الآن"
@@ -57,7 +58,12 @@
     "emailRequired": "البريد الإلكتروني مطلوب",
     "emailInvalid": "يرجى إدخال بريد إلكتروني صحيح",
     "passwordRequired": "كلمة المرور مطلوبة",
-    "passwordLength": "يجب أن تتكون كلمة المرور من 6 أحرف على الأقل"
+    "passwordLength": "يجب أن تتكون كلمة المرور من 6 أحرف على الأقل",
+    "agreePrefix": "أوافق على ",
+    "termsAndConditions": "الشروط والأحكام",
+    "and": " و ",
+    "privacyPolicy": "سياسة الخصوصية",
+    "termsRequired": "يجب عليك الموافقة على الشروط والأحكام وسياسة الخصوصية"
   },
   "login": {
     "title": "تسجيل الدخول",
@@ -106,7 +112,9 @@
     "storeClosed": "مغلق حالياً",
     "storeClosedDesc": "لا نستقبل طلبات حالياً. أوقات العمل: {{start}} - {{end}}.",
     "opensAt": "يفتح في {{time}}",
-    "closedNotice": "مغلق حالياً"
+    "closedNotice": "مغلق حالياً",
+    "noProductsTitle": "لا توجد منتجات متاحة",
+    "noProductsDesc": "لا توجد منتجات متوفرة في هذه الفئة حالياً."
   },
   "account": {
     "accountInfo": "معلومات الحساب",
@@ -142,6 +150,7 @@
     "title": "معلومات الحساب",
     "name": "الاسم",
     "namePlaceholder": "الاسم",
+    "nameRequired": "الاسم مطلوب",
     "phone": "رقم الهاتف",
     "phonePlaceholder": "رقم الهاتف",
     "email": "البريد الإلكتروني",
@@ -199,6 +208,7 @@
   "checkout": {
     "title": "الدفع",
     "deliveryAddress": "عنوان التسليم",
+    "deliverySchedule": "تاريخ ووقت التسليم",
     "orderSummary": "ملخص الطلب",
     "subtotal": "المجموع الفرعي",
     "total": "المجموع",
@@ -206,7 +216,16 @@
     "cashOnDelivery": "الدفع عند التسليم",
     "payOnline": "الدفع عبر الإنترنت",
     "useWallet": "استخدام رصيد المحفظة",
-    "placeOrder": "تأكيد الطلب"
+    "placeOrder": "تأكيد الطلب",
+    "loyaltyPoints": "نقاط الولاء",
+    "redeemPoints": "استبدال نقاط الولاء",
+    "redeem": "استبدال",
+    "redeemed": "تم الاستبدال",
+    "remove": "إزالة",
+    "loyaltyDiscount": "خصم نقاط الولاء",
+    "redeemHint": "احصل على خصم فوري على هذا الطلب",
+    "noPointsTitle": "لا توجد نقاط متاحة",
+    "noPointsHint": "اكسب نقاطاً مع كل طلب مكتمل"
   },
   "feedback": {
     "title": "ملاحظات",

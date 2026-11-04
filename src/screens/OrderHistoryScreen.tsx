@@ -16,33 +16,51 @@ import { useTheme } from '../hooks/useTheme';
 import { fs, sw, sh } from '../utils/responsive';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useOrderHistory, useOrders, useCancelOrder } from '../hooks/queries';
+import { useOrderHistory, useOrders, useCancelOrder, useProducts } from '../hooks/queries';
 import { Order } from '../services/api/order';
+import { Product } from '../services/api/product';
 import { BASE_URL } from '../constants/api';
 import { Images } from '../assets/images';
-import { CustomDatePicker } from '../components/common';
+import { AppImage } from '../components/common';
 
 interface OrderHistoryScreenProps {
   onBack?: () => void;
+  onShowProductDetail?: (product: Product) => void;
+  initialDate?: string;
+  initialOrderId?: number | string;
+  initialOrder?: Order;
 }
 
-type FilterType = 'all' | 'completed' | 'cancelled';
-
-const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({ onBack }) => {
+const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({
+  onBack,
+  onShowProductDetail,
+  initialDate,
+  initialOrderId,
+  initialOrder,
+}) => {
   const { t, i18n } = useTranslation();
   const isArabic = i18n.language?.startsWith('ar');
   const colors = useTheme();
   const insets = useSafeAreaInsets();
   const [customerId, setCustomerId] = useState<string | undefined>(undefined);
-  const [selectedFilter, setSelectedFilter] = useState<FilterType>('all');
   const [refreshing, setRefreshing] = useState(false);
-  const [showCalendar, setShowCalendar] = useState(false);
   const [selectedDate, setSelectedDate] = useState<string | undefined>(
-    undefined,
+    initialDate || undefined,
+  );
+  const [activeOrderId, setActiveOrderId] = useState<number | string | undefined>(
+    initialOrder?.id || initialOrderId || undefined,
   );
   const [cancellingOrderId, setCancellingOrderId] = useState<number | null>(null);
   const { mutateAsync: cancelOrderMutation, isPending: isCancellingOrder } =
     useCancelOrder();
+
+  useEffect(() => {
+    setSelectedDate(initialDate || undefined);
+  }, [initialDate]);
+
+  useEffect(() => {
+    setActiveOrderId(initialOrder?.id || initialOrderId || undefined);
+  }, [initialOrder, initialOrderId]);
 
   const styles = React.useMemo(
     () => createStyles(colors, insets),
@@ -80,29 +98,110 @@ const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({ onBack }) => {
   const isRefetching = selectedDate ? isRefetchingDate : isRefetchingAll;
   const refetch = selectedDate ? refetchDate : refetchAll;
 
-  const allOrders = ordersResponse?.data?.orders || [];
+  const allOrders = useMemo(() => {
+    const list = ordersResponse?.data?.orders || [];
+    if (
+      initialOrder &&
+      !list.some(
+        o =>
+          o.id === initialOrder.id ||
+          o.unique_id === initialOrder.unique_id ||
+          String(o.id) === String(initialOrder.id),
+      )
+    ) {
+      return [initialOrder, ...list];
+    }
+    return list;
+  }, [ordersResponse, initialOrder]);
 
-  // Filter orders based on selected filter
+  const { data: allProductsData } = useProducts();
+
+  const handleItemPress = (item: any) => {
+    if (!onShowProductDetail) return;
+    const productId = item.product_id || item.product?.id;
+    if (!productId) return;
+
+    const products: Product[] = Array.isArray(allProductsData?.data)
+      ? allProductsData.data
+      : Array.isArray(allProductsData?.products)
+      ? allProductsData.products
+      : Array.isArray(allProductsData)
+      ? allProductsData
+      : [];
+
+    const matchedProduct = products.find((p: any) => p.id === productId);
+
+    if (matchedProduct) {
+      onShowProductDetail(matchedProduct);
+    } else {
+      const fallbackProduct: Product = {
+        id: productId,
+        product_code: '',
+        name_en: item.product?.name_en || item.item_name || '',
+        name_ar: item.product?.name_ar || item.item_name || '',
+        url_slug: '',
+        category_id: 0,
+        subcategory_id: 0,
+        image: item.product?.image || '',
+        price: item.item_rate || item.item_grand_total || '0',
+        discount: item.item_discount || '0',
+        net_price: item.item_rate || item.item_grand_total || '0',
+        stock: 100,
+        department_id: item.product?.department?.id || 0,
+        department: {
+          id: item.product?.department?.id || 0,
+          name_en: item.product?.department?.name_en || '',
+          name_ar: item.product?.department?.name_ar || '',
+          url_slug: '',
+          image: '',
+          status: 1,
+        },
+        category: {
+          id: 0,
+          department_id: item.product?.department?.id || 0,
+          name_en: '',
+          name_ar: '',
+          url_slug: '',
+          status: 1,
+        },
+        is_wishlisted: false,
+        offer_price: '',
+        status: 1,
+        product_status: 1,
+      };
+      onShowProductDetail(fallbackProduct);
+    }
+  };
+
+  // Filter orders based on activeOrderId
   const filteredOrders = useMemo(() => {
-    if (selectedFilter === 'all') return allOrders;
+    let list = allOrders;
 
-    if (selectedFilter === 'completed') {
-      return allOrders.filter(order => {
-        const status = order.tracking_status_text.toLowerCase();
-        return (
-          status === 'completed' || status === 'delivered' || status === 'ready'
-        );
-      });
-    }
-
-    if (selectedFilter === 'cancelled') {
-      return allOrders.filter(
-        order => order.tracking_status_text.toLowerCase() === 'cancelled',
+    if (activeOrderId) {
+      const match = list.filter(
+        order =>
+          order.id === activeOrderId ||
+          order.unique_id === activeOrderId ||
+          String(order.id) === String(activeOrderId) ||
+          String(order.unique_id) === String(activeOrderId),
       );
+      if (match.length > 0) {
+        list = match;
+      } else if (
+        initialOrder &&
+        (initialOrder.id === activeOrderId ||
+          initialOrder.unique_id === activeOrderId ||
+          String(initialOrder.id) === String(activeOrderId) ||
+          String(initialOrder.unique_id) === String(activeOrderId))
+      ) {
+        list = [initialOrder];
+      } else {
+        list = [];
+      }
     }
 
-    return allOrders;
-  }, [allOrders, selectedFilter]);
+    return list;
+  }, [allOrders, activeOrderId, initialOrder]);
 
   // Group orders by date
   const ordersByDate = useMemo(() => {
@@ -129,9 +228,8 @@ const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({ onBack }) => {
 
   const onRefresh = async () => {
     setRefreshing(true);
-    // Reset filters to show all orders
-    setSelectedFilter('all');
     setSelectedDate(undefined);
+    setActiveOrderId(undefined);
     try {
       if (refetchAll) {
         await refetchAll();
@@ -165,26 +263,6 @@ const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({ onBack }) => {
     return '#FFF3E0';
   };
 
-  const renderFilterTab = (filter: FilterType, label: string) => (
-    <TouchableOpacity
-      key={filter}
-      style={[
-        styles.filterTab,
-        selectedFilter === filter && styles.filterTabActive,
-      ]}
-      onPress={() => setSelectedFilter(filter)}
-    >
-      <Text
-        style={[
-          styles.filterTabText,
-          selectedFilter === filter && styles.filterTabTextActive,
-        ]}
-      >
-        {label}
-      </Text>
-    </TouchableOpacity>
-  );
-
   const renderOrderItem = (item: any, status: string) => {
     const isCompleted =
       status.toLowerCase() === 'completed' ||
@@ -192,9 +270,14 @@ const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({ onBack }) => {
     const isCancelled = status.toLowerCase() === 'cancelled';
 
     return (
-      <View key={item.id} style={styles.orderItem}>
-        <Image
-          source={{ uri: `${BASE_URL}${item.product.image}` }}
+      <TouchableOpacity
+        key={item.id}
+        style={styles.orderItem}
+        onPress={() => handleItemPress(item)}
+        activeOpacity={0.7}
+      >
+        <AppImage
+          uri={item.product?.image}
           style={styles.orderItemImage}
         />
         <View style={styles.orderItemDetails}>
@@ -245,26 +328,48 @@ const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({ onBack }) => {
             </View>
           )}
         </View>
-        <Text
-          style={[
-            styles.orderItemPrice,
-            isCancelled && styles.orderItemPriceCancelled,
-          ]}
-        >
-          {parseFloat(item.item_grand_total).toFixed(2)}{' '}
-          {t('orderHistory.currency')}
-        </Text>
-      </View>
+        <View style={styles.orderItemPriceContainer}>
+          <Text
+            style={[
+              styles.orderItemPrice,
+              isCancelled && styles.orderItemPriceCancelled,
+            ]}
+          >
+            {parseFloat(item.item_grand_total).toFixed(2)}{' '}
+            {t('orderHistory.currency')}
+          </Text>
+          <Image
+            source={Images.arrowRight}
+            style={[
+              styles.orderItemArrow,
+              {
+                tintColor: colors.textMuted,
+                transform: [{ scaleX: isArabic ? -1 : 1 }],
+              },
+            ]}
+            resizeMode="contain"
+          />
+        </View>
+      </TouchableOpacity>
     );
   };
 
   const canCancelOrder = (order: Order) => {
-    const status = (order.tracking_status_text || '').toLowerCase();
-    return (
-      status !== 'cancelled' &&
-      status !== 'delivered' &&
-      status !== 'completed'
-    );
+    const status = (order.tracking_status_text || '').toLowerCase().trim();
+    if (!status) return false;
+
+    const nonCancellable = [
+      'cancelled',
+      'delivered',
+      'completed',
+      'approved',
+      'accepted',
+      'processed',
+      'processing',
+      'ready',
+    ];
+
+    return !nonCancellable.some(s => status.includes(s));
   };
 
   const handleCancelOrder = async (order: Order) => {
@@ -305,9 +410,42 @@ const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({ onBack }) => {
 
   const renderOrder = (order: Order) => {
     const total = parseFloat(order.grand_total);
+    const statusColor = getStatusColor(order.tracking_status_text);
 
     return (
       <View key={order.id} style={styles.orderCard}>
+        <View style={styles.orderCardHeader}>
+          <View style={styles.orderCardHeaderLeft}>
+            <Text style={styles.orderCardNumber}>
+              {t('orders.order')} #{order.unique_id}
+            </Text>
+            {order.formatted_date ? (
+              <Text style={styles.orderCardDate}>{order.formatted_date}</Text>
+            ) : order.created_at ? (
+              <Text style={styles.orderCardDate}>
+                {new Date(order.created_at).toLocaleDateString('en-US', {
+                  month: 'short',
+                  day: 'numeric',
+                  year: 'numeric',
+                })}
+              </Text>
+            ) : null}
+          </View>
+          <View
+            style={[
+              styles.statusBadge,
+              {
+                borderColor: statusColor,
+                backgroundColor: getStatusBgColor(order.tracking_status_text),
+              },
+            ]}
+          >
+            <Text style={[styles.statusText, { color: statusColor }]}>
+              {order.tracking_status_text}
+            </Text>
+          </View>
+        </View>
+
         {order.items.map(item =>
           renderOrderItem(item, order.tracking_status_text),
         )}
@@ -339,7 +477,7 @@ const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({ onBack }) => {
     );
   };
 
-  if ((isLoading || isRefetching) && !refreshing) {
+  if ((isLoading || isRefetching) && !refreshing && allOrders.length === 0) {
     return (
       <View style={[styles.container, styles.centerContent]}>
         <ActivityIndicator size="large" color={colors.primary} />
@@ -364,32 +502,7 @@ const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({ onBack }) => {
           <Text style={styles.backIcon}>{'<'}</Text>
         </TouchableOpacity>
         <Text style={styles.headerTitle}>{t('orderHistory.title')}</Text>
-        <TouchableOpacity
-          style={styles.calendarButton}
-          onPress={() => setShowCalendar(true)}
-          activeOpacity={0.7}
-        >
-          <Image source={Images.calendar} style={styles.calendarIcon} />
-        </TouchableOpacity>
-      </View>
-
-      {/* Calendar Modal */}
-      <CustomDatePicker
-        visible={showCalendar}
-        onClose={() => setShowCalendar(false)}
-        onSelect={dateString => {
-          setSelectedDate(dateString);
-          setShowCalendar(false);
-        }}
-        mode="any"
-        selectedDate={selectedDate}
-      />
-
-      {/* Filter Tabs */}
-      <View style={styles.filterContainer}>
-        {renderFilterTab('all', t('orderHistory.allOrders'))}
-        {renderFilterTab('completed', t('orderHistory.completed'))}
-        {renderFilterTab('cancelled', t('orderHistory.cancelled'))}
+        <View style={styles.headerRightPlaceholder} />
       </View>
 
       {/* Orders List */}
@@ -471,44 +584,9 @@ const createStyles = (colors: any, insets: any) =>
       flex: 1,
       textAlign: 'center',
     },
-    calendarButton: {
+    headerRightPlaceholder: {
       width: sw(40),
       height: sw(40),
-      borderRadius: sw(8),
-      backgroundColor: colors.card,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    calendarIcon: {
-      width: sw(24),
-      height: sw(24),
-      tintColor: colors.text,
-    },
-    filterContainer: {
-      flexDirection: 'row',
-      paddingHorizontal: sw(20),
-      paddingVertical: sh(16),
-      gap: sw(12),
-    },
-    filterTab: {
-      paddingHorizontal: sw(20),
-      paddingVertical: sh(10),
-      borderRadius: sw(20),
-      borderWidth: 1,
-      borderColor: colors.border,
-      backgroundColor: colors.card,
-    },
-    filterTabActive: {
-      backgroundColor: colors.primary,
-      borderColor: colors.primary,
-    },
-    filterTabText: {
-      fontSize: fs(14),
-      fontFamily: colors.fontMedium,
-      color: colors.text,
-    },
-    filterTabTextActive: {
-      color: colors.white,
     },
     scrollView: {
       flex: 1,
@@ -539,6 +617,29 @@ const createStyles = (colors: any, insets: any) =>
       shadowOpacity: 0.05,
       shadowRadius: 8,
       elevation: 2,
+    },
+    orderCardHeader: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      paddingBottom: sh(10),
+      marginBottom: sh(8),
+      borderBottomWidth: 1,
+      borderBottomColor: colors.borderSubtle,
+    },
+    orderCardHeaderLeft: {
+      flex: 1,
+    },
+    orderCardNumber: {
+      fontSize: fs(15),
+      fontFamily: colors.fontSemiBold,
+      color: colors.text,
+      marginBottom: sh(2),
+    },
+    orderCardDate: {
+      fontSize: fs(12),
+      fontFamily: colors.fontRegular,
+      color: colors.textMuted,
     },
     orderItem: {
       flexDirection: 'row',
@@ -577,10 +678,20 @@ const createStyles = (colors: any, insets: any) =>
       fontSize: fs(11),
       fontFamily: colors.fontMedium,
     },
+    orderItemPriceContainer: {
+      alignItems: 'flex-end',
+      justifyContent: 'center',
+      marginLeft: sw(8),
+    },
     orderItemPrice: {
       fontSize: fs(14),
       fontFamily: colors.fontSemiBold,
       color: colors.text,
+    },
+    orderItemArrow: {
+      width: sw(12),
+      height: sw(12),
+      marginTop: sh(4),
     },
     orderItemPriceCancelled: {
       textDecorationLine: 'line-through',

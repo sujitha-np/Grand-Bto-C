@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
   Image,
-  Platform,
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -24,6 +23,19 @@ import Button from '../components/common/Button';
 import { BASE_URL } from '../constants/api';
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
 
+const getGenderIcon = (g?: string) => {
+  switch (g?.toLowerCase()) {
+    case 'female':
+      return Images.female;
+    case 'male':
+      return Images.male || Images.gender;
+    case 'other':
+      return Images.otherGender || Images.gender;
+    default:
+      return Images.gender;
+  }
+};
+
 interface AccountInfoScreenProps {
   onBack: () => void;
 }
@@ -39,6 +51,7 @@ function AccountInfoScreen({ onBack }: AccountInfoScreenProps) {
 
   const [customerId, setCustomerId] = useState<string | undefined>();
   const [name, setName] = useState('');
+  const [nameError, setNameError] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [gender, setGender] = useState('male');
@@ -169,11 +182,16 @@ function AccountInfoScreen({ onBack }: AccountInfoScreenProps) {
   const handleSave = () => {
     if (!customerId) return;
 
+    if (!name.trim()) {
+      setNameError(t('accountInfo.nameRequired', 'Name is required'));
+      return;
+    }
+
     updateProfileMutation.mutate(
       {
         customerId,
         profileData: {
-          name_en: name,
+          name_en: name.trim(),
           mobile: phone,
           email,
           gender,
@@ -185,6 +203,7 @@ function AccountInfoScreen({ onBack }: AccountInfoScreenProps) {
         onSuccess: () => {
           setIsEditing(false);
           setSelectedPhoto(null);
+          setNameError('');
           onBack();
         },
       },
@@ -214,6 +233,7 @@ function AccountInfoScreen({ onBack }: AccountInfoScreenProps) {
           onPress={() => {
             if (isEditing) {
               setSelectedPhoto(null);
+              setNameError('');
               if (profile) {
                 setName(profile.name_en || '');
                 setPhone(profile.mobile || '');
@@ -294,7 +314,13 @@ function AccountInfoScreen({ onBack }: AccountInfoScreenProps) {
               label={t('accountInfo.name')}
               placeholder={t('accountInfo.namePlaceholder')}
               value={name}
-              onChangeText={setName}
+              onChangeText={text => {
+                setName(text);
+                if (nameError) {
+                  setNameError('');
+                }
+              }}
+              error={nameError}
               editable={isEditing}
               autoCapitalize="words"
               leftIcon={Images.name}
@@ -339,7 +365,7 @@ function AccountInfoScreen({ onBack }: AccountInfoScreenProps) {
                 activeOpacity={isEditing ? 0.8 : 1}
               >
                 <Image
-                  source={Images.gender}
+                  source={getGenderIcon(gender)}
                   style={styles.genderIconImg}
                   resizeMode="contain"
                 />
@@ -358,6 +384,14 @@ function AccountInfoScreen({ onBack }: AccountInfoScreenProps) {
                       }}
                       activeOpacity={0.7}
                     >
+                      <Image
+                        source={getGenderIcon(opt)}
+                        style={[
+                          styles.dropdownGenderIcon,
+                          opt === gender && styles.dropdownGenderIconActive,
+                        ]}
+                        resizeMode="contain"
+                      />
                       <Text
                         style={[
                           styles.dropdownText,
@@ -593,10 +627,21 @@ const createStyles = (colors: any, insets: any) =>
       borderColor: colors.borderSubtle,
     },
     dropdownItem: {
+      flexDirection: 'row',
+      alignItems: 'center',
       paddingHorizontal: sw(20),
       paddingVertical: sh(14),
       borderBottomWidth: 1,
       borderBottomColor: colors.borderSubtle,
+    },
+    dropdownGenderIcon: {
+      width: sw(18),
+      height: sw(18),
+      marginRight: sw(10),
+      tintColor: colors.textMuted,
+    },
+    dropdownGenderIconActive: {
+      tintColor: '#FF7B00',
     },
     dropdownText: {
       fontSize: fs(14),

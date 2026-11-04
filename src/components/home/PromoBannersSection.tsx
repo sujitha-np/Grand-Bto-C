@@ -12,7 +12,7 @@ import { useTheme } from '../../hooks/useTheme';
 import { fs, sw, sh } from '../../utils/responsive';
 import { Offer } from '../../services/api/offer';
 import { BASE_URL } from '../../constants/api';
-import { prefetchOffersImages } from '../../utils/imagePrefetch';
+import { prefetchOffersImages, getFullImageUrl } from '../../utils/imagePrefetch';
 
 interface PromoBannersSectionProps {
   offers: Offer[];
@@ -60,7 +60,7 @@ function PromoBannersSection({
               return offerImage ? (
                 <Image
                   source={{
-                    uri: `${BASE_URL}${offerImage}`,
+                    uri: getFullImageUrl(offerImage)!,
                     cache: 'force-cache',
                   }}
                   style={styles.offerImage}

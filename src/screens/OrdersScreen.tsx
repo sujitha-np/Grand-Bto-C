@@ -16,18 +16,26 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../hooks/useTheme';
 import { fs, sw, sh } from '../utils/responsive';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useOrders, useCancelOrder } from '../hooks/queries';
+import { useOrders, useCancelOrder, useProducts } from '../hooks/queries';
 import { Order, OrderItem } from '../services/api/order';
+import { Product } from '../services/api/product';
 import { BASE_URL } from '../constants/api';
 import { Images } from '../assets/images';
-import { CustomDatePicker } from '../components/common';
+import { CustomDatePicker, AppImage } from '../components/common';
 
 interface OrdersScreenProps {
   initialDate?: string;
   onClearInitialDate?: () => void;
+  onShowProductDetail?: (product: Product) => void;
+  onShowOrderHistory?: (order?: Order) => void;
 }
 
-function OrdersScreen({ initialDate, onClearInitialDate }: OrdersScreenProps) {
+function OrdersScreen({
+  initialDate,
+  onClearInitialDate,
+  onShowProductDetail,
+  onShowOrderHistory,
+}: OrdersScreenProps) {
   const { t, i18n } = useTranslation();
   const isArabic = i18n.language?.startsWith('ar');
   const colors = useTheme();
@@ -71,6 +79,64 @@ function OrdersScreen({ initialDate, onClearInitialDate }: OrdersScreenProps) {
     isRefetching,
   } = useOrders(customerId, selectedDate);
   const orders = ordersResponse?.data?.orders || [];
+  const { data: allProductsData } = useProducts();
+
+  const handleItemPress = (item: OrderItem) => {
+    if (!onShowProductDetail) return;
+    const productId = item.product_id || item.product?.id;
+    if (!productId) return;
+
+    const products: Product[] = Array.isArray(allProductsData?.data)
+      ? allProductsData.data
+      : Array.isArray(allProductsData?.products)
+      ? allProductsData.products
+      : Array.isArray(allProductsData)
+      ? allProductsData
+      : [];
+
+    const matchedProduct = products.find((p: any) => p.id === productId);
+
+    if (matchedProduct) {
+      onShowProductDetail(matchedProduct);
+    } else {
+      const fallbackProduct: Product = {
+        id: productId,
+        product_code: '',
+        name_en: item.product?.name_en || item.item_name || '',
+        name_ar: item.product?.name_ar || item.item_name || '',
+        url_slug: '',
+        category_id: 0,
+        subcategory_id: 0,
+        image: item.product?.image || '',
+        price: item.item_rate || item.item_grand_total || '0',
+        discount: item.item_discount || '0',
+        net_price: item.item_rate || item.item_grand_total || '0',
+        stock: 100,
+        department_id: item.product?.department?.id || 0,
+        department: {
+          id: item.product?.department?.id || 0,
+          name_en: item.product?.department?.name_en || '',
+          name_ar: item.product?.department?.name_ar || '',
+          url_slug: '',
+          image: '',
+          status: 1,
+        },
+        category: {
+          id: 0,
+          department_id: item.product?.department?.id || 0,
+          name_en: '',
+          name_ar: '',
+          url_slug: '',
+          status: 1,
+        },
+        is_wishlisted: false,
+        offer_price: '',
+        status: 1,
+        product_status: 1,
+      };
+      onShowProductDetail(fallbackProduct);
+    }
+  };
 
   const getOrderDateDisplay = () => {
     if (orders.length > 0 && orders[0].formatted_date) {
@@ -122,8 +188,10 @@ function OrdersScreen({ initialDate, onClearInitialDate }: OrdersScreenProps) {
       case 'pending':
         return '#FFA500';
       case 'accepted':
+      case 'approved':
         return '#4A90E2';
       case 'processed':
+      case 'processing':
         return '#FF8C42';
       case 'ready':
         return '#7ED321';
@@ -135,12 +203,21 @@ function OrdersScreen({ initialDate, onClearInitialDate }: OrdersScreenProps) {
   };
 
   const canCancelOrder = (order: Order) => {
-    const status = (order.tracking_status_text || '').toLowerCase();
-    return (
-      status !== 'cancelled' &&
-      status !== 'delivered' &&
-      status !== 'completed'
-    );
+    const status = (order.tracking_status_text || '').toLowerCase().trim();
+    if (!status) return false;
+
+    const nonCancellable = [
+      'cancelled',
+      'delivered',
+      'completed',
+      'approved',
+      'accepted',
+      'processed',
+      'processing',
+      'ready',
+    ];
+
+    return !nonCancellable.some(s => status.includes(s));
   };
 
   const handleCancelOrder = async (order: Order) => {
@@ -192,12 +269,14 @@ function OrdersScreen({ initialDate, onClearInitialDate }: OrdersScreenProps) {
         !isLast && { borderBottomWidth: 1, borderBottomColor: colors.border },
       ]}
     >
-      {item.product?.image && (
-        <Image
-          source={{ uri: `${BASE_URL}${item.product.image}` }}
+      {item.product?.image ? (
+        <AppImage
+          uri={item.product.image}
           style={styles.itemImage}
           resizeMode="cover"
         />
+      ) : (
+        <View style={styles.itemImage} />
       )}
       <View style={styles.itemDetails}>
         <Text
@@ -230,54 +309,56 @@ function OrdersScreen({ initialDate, onClearInitialDate }: OrdersScreenProps) {
           {t('orders.qty')}: {item.item_quantity}
         </Text>
       </View>
-      <Text
-        style={[
-          styles.itemPrice,
-          { color: colors.text, fontFamily: colors.fontSemiBold },
-        ]}
-      >
-        {parseFloat(item.item_grand_total).toFixed(2)} QAR
-      </Text>
+      <View style={styles.itemPriceContainer}>
+        <Text
+          style={[
+            styles.itemPrice,
+            { color: colors.text, fontFamily: colors.fontSemiBold },
+          ]}
+        >
+          {parseFloat(item.item_grand_total).toFixed(2)} QAR
+        </Text>
+      </View>
     </View>
   );
 
   const renderOrderCard = (order: Order) => {
     const statusColor = getStatusColor(order.tracking_status_text);
     const isExpanded = expandedOrderId === order.id;
-    const itemsToShow = isExpanded ? order.items : [order.items[0]];
+    const items = order.items || [];
+    const itemsToShow = isExpanded ? items : items.slice(0, 1);
 
     return (
-      <View
+      <TouchableOpacity
         key={order.id}
         style={[styles.orderCard, { backgroundColor: colors.card }]}
+        onPress={() => onShowOrderHistory?.(order)}
+        activeOpacity={0.8}
       >
-        <TouchableOpacity
-          onPress={() => setExpandedOrderId(isExpanded ? null : order.id)}
-          activeOpacity={0.7}
-        >
-          <View style={styles.orderHeader}>
-            <View style={styles.orderHeaderLeft}>
-              <Text
-                style={[
-                  styles.orderNumber,
-                  { color: colors.text, fontFamily: colors.fontSemiBold },
-                ]}
-              >
-                {t('orders.order')} #{order.unique_id}
-              </Text>
-              <Text
-                style={[
-                  styles.orderDate,
-                  { color: colors.textMuted, fontFamily: colors.fontRegular },
-                ]}
-              >
-                {new Date(order.created_at).toLocaleDateString('en-US', {
-                  month: 'short',
-                  day: 'numeric',
-                  year: 'numeric',
-                })}
-              </Text>
-            </View>
+        <View style={styles.orderHeader}>
+          <View style={styles.orderHeaderLeft}>
+            <Text
+              style={[
+                styles.orderNumber,
+                { color: colors.text, fontFamily: colors.fontSemiBold },
+              ]}
+            >
+              {t('orders.order')} #{order.unique_id}
+            </Text>
+            <Text
+              style={[
+                styles.orderDate,
+                { color: colors.textMuted, fontFamily: colors.fontRegular },
+              ]}
+            >
+              {new Date(order.created_at).toLocaleDateString('en-US', {
+                month: 'short',
+                day: 'numeric',
+                year: 'numeric',
+              })}
+            </Text>
+          </View>
+          <View style={styles.orderHeaderRight}>
             <View
               style={[
                 styles.statusBadge,
@@ -296,8 +377,19 @@ function OrdersScreen({ initialDate, onClearInitialDate }: OrdersScreenProps) {
                 {order.tracking_status_text}
               </Text>
             </View>
+            <Image
+              source={Images.arrowRight}
+              style={[
+                styles.headerArrow,
+                {
+                  tintColor: colors.textMuted,
+                  transform: [{ scaleX: isArabic ? -1 : 1 }],
+                },
+              ]}
+              resizeMode="contain"
+            />
           </View>
-        </TouchableOpacity>
+        </View>
 
         <View style={styles.orderItemsContainer}>
           {itemsToShow.map((item, index) =>
@@ -305,7 +397,7 @@ function OrdersScreen({ initialDate, onClearInitialDate }: OrdersScreenProps) {
           )}
         </View>
 
-        {order.items.length > 1 && (
+        {items.length > 1 && (
           <TouchableOpacity
             style={styles.expandButton}
             onPress={() => setExpandedOrderId(isExpanded ? null : order.id)}
@@ -319,7 +411,7 @@ function OrdersScreen({ initialDate, onClearInitialDate }: OrdersScreenProps) {
             >
               {isExpanded
                 ? t('orders.showLess')
-                : t('orders.moreItems', { count: order.items.length - 1 })}
+                : t('orders.moreItems', { count: items.length - 1 })}
             </Text>
           </TouchableOpacity>
         )}
@@ -359,7 +451,7 @@ function OrdersScreen({ initialDate, onClearInitialDate }: OrdersScreenProps) {
             </TouchableOpacity>
           </View>
         )}
-      </View>
+      </TouchableOpacity>
     );
   };
 
@@ -569,6 +661,15 @@ const styles = StyleSheet.create({
   orderHeaderLeft: {
     flex: 1,
   },
+  orderHeaderRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  headerArrow: {
+    width: sw(14),
+    height: sw(14),
+    marginLeft: sw(8),
+  },
   orderNumber: {
     fontSize: fs(16),
     marginBottom: sh(4),
@@ -605,9 +706,13 @@ const styles = StyleSheet.create({
   itemQuantity: {
     fontSize: fs(11),
   },
+  itemPriceContainer: {
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    marginLeft: sw(8),
+  },
   itemPrice: {
     fontSize: fs(14),
-    alignSelf: 'center',
   },
   expandButton: {
     paddingVertical: sh(12),

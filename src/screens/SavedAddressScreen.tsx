@@ -51,8 +51,16 @@ interface SavedAddressScreenProps {
   onProceedToCheckout?: (address: SavedAddress) => void;
 }
 
+const getAddressLabel = (address: SavedAddress) => {
+  return (address.label || address.address_label || '').trim();
+};
+
 const formatAddressTitle = (address: SavedAddress) => {
-  const rawTitle = address.address_type || address.label || 'Address';
+  const label = getAddressLabel(address);
+  if (label) {
+    return label.charAt(0).toUpperCase() + label.slice(1);
+  }
+  const rawTitle = address.address_type || 'Address';
   return rawTitle.charAt(0).toUpperCase() + rawTitle.slice(1);
 };
 
@@ -283,6 +291,16 @@ function SavedAddressScreen({
                         <Text style={styles.addressTitle}>
                           {formatAddressTitle(address)}
                         </Text>
+                        {address.address_type &&
+                          address.address_type.toLowerCase() !==
+                            getAddressLabel(address).toLowerCase() && (
+                            <View style={styles.typeBadge}>
+                              <Text style={styles.typeBadgeText}>
+                                {address.address_type.charAt(0).toUpperCase() +
+                                  address.address_type.slice(1)}
+                              </Text>
+                            </View>
+                          )}
                         {isDefault && (
                           <View style={styles.defaultBadge}>
                             <Text style={styles.defaultBadgeText}>
@@ -314,9 +332,9 @@ function SavedAddressScreen({
                       </View>
                     </View>
 
-                    <Text style={styles.addressName}>
-                      {address.name || address.label || '-'}
-                    </Text>
+                    {address.name ? (
+                      <Text style={styles.addressName}>{address.name}</Text>
+                    ) : null}
                     <Text style={styles.addressLine}>
                       {formatAddressLine(address)}
                     </Text>
@@ -478,6 +496,19 @@ const createStyles = (colors: any, insets: { top: number; bottom: number }) =>
       fontSize: fs(11),
       fontFamily: colors.fontSemiBold,
       letterSpacing: 0.3,
+    },
+    typeBadge: {
+      paddingHorizontal: sw(8),
+      paddingVertical: sh(4),
+      borderRadius: sw(12),
+      backgroundColor: colors.inputBackground || colors.card,
+      borderWidth: 1,
+      borderColor: colors.borderSubtle,
+    },
+    typeBadgeText: {
+      color: colors.textSecondary,
+      fontSize: fs(11),
+      fontFamily: colors.fontMedium,
     },
     actionButtons: {
       flexDirection: 'row',

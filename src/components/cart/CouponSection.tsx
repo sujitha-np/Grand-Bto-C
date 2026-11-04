@@ -7,6 +7,7 @@ import {
   Image,
   TextInput,
   ActivityIndicator,
+  Keyboard,
 } from 'react-native';
 import { fs, sw, sh } from '../../utils/responsive';
 import { Images } from '../../assets/images';
@@ -33,6 +34,14 @@ export default function CouponSection({
       setPromoInput(preFilledCode);
     }
   }, [preFilledCode]);
+
+  const handleApply = () => {
+    const trimmed = promoInput.trim();
+    if (trimmed && !applying) {
+      Keyboard.dismiss();
+      onApply(trimmed);
+    }
+  };
 
   return (
     <View style={styles.container}>
@@ -97,11 +106,15 @@ export default function CouponSection({
           placeholder=""
           placeholderTextColor={colors.textMuted}
           autoCapitalize="characters"
+          returnKeyType="done"
+          onSubmitEditing={handleApply}
         />
         <TouchableOpacity
-          onPress={() => promoInput.trim() && onApply(promoInput.trim())}
+          onPress={handleApply}
           disabled={applying || !promoInput.trim()}
           style={styles.applyBtn}
+          activeOpacity={0.7}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
           {applying ? (
             <ActivityIndicator size="small" color={colors.primary} />

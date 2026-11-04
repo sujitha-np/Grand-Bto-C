@@ -18,6 +18,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Images } from '../assets/images';
 import Header from '../components/common/Header';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AppImage } from '../components/common';
 
 interface WishlistItem {
   product_id: number;
@@ -75,8 +76,8 @@ function WishlistScreen({ onBack, onShowProductDetail }: WishlistScreenProps) {
         activeOpacity={0.8}
         onPress={() => onShowProductDetail(item.product_id)}
       >
-        <Image
-          source={{ uri: imageUrl }}
+        <AppImage
+          uri={item.image}
           style={styles.itemImage}
           resizeMode="cover"
         />

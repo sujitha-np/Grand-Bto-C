@@ -1,7 +1,8 @@
 {
   "common": {
     "outOfStock": "Out of Stock",
-    "unavailable": "Unavailable"
+    "unavailable": "Unavailable",
+    "specialRequestRequired": "Please enter your special request"
   },
   "splash": {
     "getStarted": "Get Started"
@@ -57,7 +58,12 @@
     "emailRequired": "Email address is required",
     "emailInvalid": "Please enter a valid email address",
     "passwordRequired": "Password is required",
-    "passwordLength": "Password must be at least 6 characters"
+    "passwordLength": "Password must be at least 6 characters",
+    "agreePrefix": "I agree to the ",
+    "termsAndConditions": "Terms & Conditions",
+    "and": " and ",
+    "privacyPolicy": "Privacy Policy",
+    "termsRequired": "You must agree to the Terms & Conditions and Privacy Policy"
   },
   "login": {
     "title": "Login",
@@ -91,7 +97,7 @@
   },
   "home": {
     "mealTitle": "Your next great\nmeal starts here.",
-    "searchPlaceholder": "What are looking for....",
+    "searchPlaceholder": "What are you looking for....",
     "preBook": "Pre book your favorite food",
     "whatYouFeelLikeOrdering": "What do you feel like ordering?",
     "breakfast": "Break Fast",
@@ -106,7 +112,9 @@
     "storeClosed": "Currently Closed",
     "storeClosedDesc": "We're currently not accepting orders. Opening hours: {{start}} - {{end}}.",
     "opensAt": "Opens at {{time}}",
-    "closedNotice": "Currently Closed"
+    "closedNotice": "Currently Closed",
+    "noProductsTitle": "No Products Available",
+    "noProductsDesc": "There are no products found in this category at the moment."
   },
   "account": {
     "accountInfo": "Account Info",
@@ -142,6 +150,7 @@
     "title": "Account Info",
     "name": "Name",
     "namePlaceholder": "Name",
+    "nameRequired": "Name is required",
     "phone": "Phone Number",
     "phonePlaceholder": "Phone Number",
     "email": "Email",
@@ -199,6 +208,7 @@
   "checkout": {
     "title": "Checkout",
     "deliveryAddress": "Delivery Address",
+    "deliverySchedule": "Delivery Date & Time",
     "orderSummary": "Order Summary",
     "subtotal": "Subtotal",
     "total": "Total",
@@ -206,7 +216,16 @@
     "cashOnDelivery": "Cash on Delivery",
     "payOnline": "Pay Online",
     "useWallet": "Use Wallet Balance",
-    "placeOrder": "Place Order"
+    "placeOrder": "Place Order",
+    "loyaltyPoints": "Loyalty Points",
+    "redeemPoints": "Redeem loyalty points",
+    "redeem": "Redeem",
+    "redeemed": "Redeemed",
+    "remove": "Remove",
+    "loyaltyDiscount": "Loyalty Discount",
+    "redeemHint": "Get instant discount on this order",
+    "noPointsTitle": "No points available",
+    "noPointsHint": "Earn points with every completed order"
   },
   "feedback": {
     "title": "Feedback",

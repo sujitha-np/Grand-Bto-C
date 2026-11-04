@@ -16,6 +16,7 @@ import { fs, sw, sh } from '../utils/responsive';
 import { BASE_URL } from '../constants/api';
 import { ProductDetail } from '../services/api/product';
 import { Images } from '../assets/images';
+import { AppImage } from '../components/common';
 import {
   useAddons,
   useWishlist,
@@ -195,10 +196,11 @@ function ProductDetailScreen({
       >
         {/* Product Image with Header */}
         <View style={styles.imageContainer}>
-          <Image
-            source={{ uri: imageUrl }}
+          <AppImage
+            uri={product.image}
             style={styles.productImage}
             resizeMode="cover"
+            showLoader
           />
           <View style={styles.imageOverlay}>
             <TouchableOpacity
@@ -558,6 +560,7 @@ const createStyles = (colors: any, insets: any) =>
       width: '100%',
       height: sh(300),
       position: 'relative',
+      backgroundColor: colors.card || '#F2F2F4',
     },
     productImage: {
       width: '100%',

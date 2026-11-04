@@ -9,6 +9,7 @@ buildscript {
     }
     repositories {
         google()
+        maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }
         mavenCentral()
     }
     dependencies {
@@ -20,8 +21,20 @@ buildscript {
 
 apply plugin: "com.facebook.react.rootproject"
 
-// Fix AndroidX dependency resolution issues
+// Fix AndroidX dependency resolution issues and Maven Central mirrors
 allprojects {
+    repositories {
+        maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }
+        all { ArtifactRepository repo ->
+            if (repo instanceof MavenArtifactRepository) {
+                def repoUrl = repo.url.toString()
+                if (repoUrl.contains("repo.maven.apache.org") || repoUrl.contains("repo1.maven.org")) {
+                    repo.url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+                }
+            }
+        }
+    }
+
     configurations.all {
         resolutionStrategy {
             force 'androidx.core:core:1.13.0'

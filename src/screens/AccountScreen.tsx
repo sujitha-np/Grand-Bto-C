@@ -23,6 +23,7 @@ import {
 import { BASE_URL } from '../constants/api';
 
 interface AccountScreenProps {
+  customerId?: string;
   onLogout: () => void;
   onAccountInfo?: () => void;
   onSettings?: () => void;
@@ -40,6 +41,7 @@ interface AccountScreenProps {
 }
 
 function AccountScreen({
+  customerId: propCustomerId,
   onLogout,
   onAccountInfo,
   onSettings,
@@ -58,16 +60,16 @@ function AccountScreen({
   const { t } = useTranslation();
   const colors = useTheme();
   const insets = useSafeAreaInsets();
-  const [customerId, setCustomerId] = useState<string | undefined>();
+  const [customerId, setCustomerId] = useState<string | undefined>(propCustomerId);
 
   // Fetch customer profile
   const { data: profileData, isLoading: profileLoading } =
     useCustomerProfile(customerId);
   const profile = profileData?.data;
 
-  // Fetch loyalty points (Commented out)
-  // const { data: loyaltyData } = useLoyaltyPoints(customerId);
-  // const loyaltyPoints = loyaltyData?.data?.total_loyalty_points || 0;
+  // Fetch loyalty points
+  const { data: loyaltyData } = useLoyaltyPoints(customerId);
+  const loyaltyPoints = loyaltyData?.data?.total_loyalty_points || 0;
 
   // Fetch promocodes
   const { data: promocodeData } = usePromocodes();
@@ -79,19 +81,23 @@ function AccountScreen({
   }).length;
 
   useEffect(() => {
-    const loadCustomerId = async () => {
-      try {
-        const storedCustomerId = await AsyncStorage.getItem('customerId');
-        if (storedCustomerId) {
-          setCustomerId(storedCustomerId);
+    if (propCustomerId) {
+      setCustomerId(String(propCustomerId));
+    } else {
+      const loadCustomerId = async () => {
+        try {
+          const storedCustomerId = await AsyncStorage.getItem('customerId');
+          if (storedCustomerId) {
+            setCustomerId(storedCustomerId);
+          }
+        } catch (error) {
+          console.error('Error loading customerId:', error);
         }
-      } catch (error) {
-        console.error('Error loading customerId:', error);
-      }
-    };
+      };
 
-    loadCustomerId();
-  }, []);
+      loadCustomerId();
+    }
+  }, [propCustomerId]);
 
   const styles = React.useMemo(
     () => createStyles(colors, insets),
@@ -107,12 +113,12 @@ function AccountScreen({
 
   const menuItems: MenuItem[] = [
     { id: '1', title: t('account.accountInfo'), icon: Images.name },
-    // {
-    //   id: '2',
-    //   title: t('account.loyaltyPoints'),
-    //   icon: Images.loyality,
-    //   value: `${loyaltyPoints} ${t('account.points')}`,
-    // },
+    {
+      id: '2',
+      title: t('account.loyaltyPoints'),
+      icon: Images.loyality,
+      value: `${loyaltyPoints} ${t('account.points')}`,
+    },
     { id: '3', title: t('account.coupon'), icon: Images.coupon },
     { id: '4', title: t('account.orderHistory'), icon: Images.orderHistory },
     { id: '5', title: t('account.settings'), icon: Images.settings },
@@ -199,7 +205,7 @@ function AccountScreen({
             </View>
           </TouchableOpacity>
 
-          {/* Loyalty Points Stat Card (Commented out)
+          {/* Loyalty Points Stat Card */}
           <TouchableOpacity
             style={styles.statCard}
             onPress={() => {
@@ -218,7 +224,6 @@ function AccountScreen({
               </View>
             </View>
           </TouchableOpacity>
-          */}
         </View>
 
         {/* Menu List */}
@@ -231,9 +236,9 @@ function AccountScreen({
                 console.log('Menu item clicked:', item.id, item.title);
                 if (item.id === '1') {
                   onAccountInfo && onAccountInfo();
-                // } else if (item.id === '2') {
-                //   console.log('Calling onLoyaltyPoints');
-                //   onLoyaltyPoints && onLoyaltyPoints();
+                } else if (item.id === '2') {
+                  console.log('Calling onLoyaltyPoints');
+                  onLoyaltyPoints && onLoyaltyPoints();
                 } else if (item.id === '3') {
                   onCoupons && onCoupons();
                 } else if (item.id === '4') {
@@ -357,7 +362,7 @@ const createStyles = (colors: any, insets: any) =>
       flexDirection: 'row',
       paddingHorizontal: sw(20),
       marginTop: -sh(100), // pull cards up into the gradient
-      justifyContent: 'center',
+      justifyContent: 'space-between',
     },
     statCard: {
       backgroundColor: colors.card,
@@ -381,7 +386,7 @@ const createStyles = (colors: any, insets: any) =>
     statIcon: {
       width: sw(40),
       height: sw(40),
-      marginRight: sw(12),
+      marginRight: sw(8),
     },
     statLabel: {
       fontSize: fs(10),

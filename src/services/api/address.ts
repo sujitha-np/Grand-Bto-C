@@ -61,19 +61,20 @@ export interface SaveAddressResponse {
 }
 
 const normalizeAddresses = (payload: any): SavedAddress[] => {
+  let list: any[] = [];
   if (Array.isArray(payload?.data)) {
-    return payload.data;
+    list = payload.data;
+  } else if (payload?.data && typeof payload.data === 'object') {
+    list = [payload.data];
+  } else if (Array.isArray(payload)) {
+    list = payload;
   }
 
-  if (payload?.data && typeof payload.data === 'object') {
-    return [payload.data];
-  }
-
-  if (Array.isArray(payload)) {
-    return payload;
-  }
-
-  return [];
+  return list.map(item => ({
+    ...item,
+    label: item.label || item.address_label || '',
+    address_label: item.address_label || item.label || '',
+  }));
 };
 
 export const addressService = {
@@ -152,7 +153,10 @@ export const addressService = {
       formData.append('customer_id', params.customerId);
       formData.append('address_type', params.addressType);
 
-      if (params.label) formData.append('label', params.label);
+      if (params.label) {
+        formData.append('label', params.label);
+        formData.append('address_label', params.label);
+      }
       if (params.phone) formData.append('phone', params.phone);
       if (params.name) formData.append('name', params.name);
       if (params.building) formData.append('building', params.building);
@@ -195,18 +199,24 @@ export const addressService = {
       console.log('Save Address API - Payload:', payload);
 
       const formData = new FormData();
-      formData.append('customer_id', payload.customerId);
+      formData.append('customer_id', String(payload.customerId));
       formData.append('name', payload.name);
       formData.append('phone_no', payload.phoneNo);
+      formData.append('phone', payload.phoneNo);
       formData.append('building', payload.building);
+      formData.append('building_name', payload.building);
       formData.append('street', payload.street);
-      formData.append('zone', payload.zone);
+      formData.append('zone', payload.zone || '1');
       formData.append('address_type', payload.addressType);
       formData.append('label', payload.label);
-      formData.append('additional_directions', payload.additionalDirections);
+      if (payload.label) {
+        formData.append('address_label', payload.label);
+      }
+      formData.append('additional_directions', payload.additionalDirections || '');
 
       if (payload.apartment) {
         formData.append('apartment', payload.apartment);
+        formData.append('flat', payload.apartment);
       }
       if (payload.floor) {
         formData.append('floor', payload.floor);
@@ -241,10 +251,16 @@ export const addressService = {
       console.log('Save Address API - Response:', data);
       console.log('Save Address API - Status:', response.status);
 
-      if (!response.ok) {
-        throw new Error(
-          data?.message || `Request failed with status ${response.status}`,
-        );
+      if (!response.ok || data?.success === false) {
+        let errorMsg =
+          data?.message || `Request failed with status ${response.status}`;
+        if (data?.errors && typeof data.errors === 'object') {
+          const messages = Object.values(data.errors).flat().filter(Boolean);
+          if (messages.length > 0) {
+            errorMsg = messages.join('\n');
+          }
+        }
+        throw new Error(errorMsg);
       }
 
       return {
@@ -268,22 +284,26 @@ export const addressService = {
       console.log('Update Address API - Payload:', payload);
 
       const formData = new FormData();
-      formData.append('address_id', payload.addressId);
-      formData.append('customer_id', payload.customerId);
+      formData.append('address_id', String(payload.addressId));
+      formData.append('id', String(payload.addressId));
+      formData.append('customer_id', String(payload.customerId));
       formData.append('name', payload.name);
       formData.append('phone_no', payload.phoneNo);
+      formData.append('phone', payload.phoneNo);
       formData.append('building', payload.building);
+      formData.append('building_name', payload.building);
       formData.append('street', payload.street);
       formData.append('address_type', payload.addressType);
       formData.append('label', payload.label);
-      formData.append('additional_directions', payload.additionalDirections);
-
-      if (payload.zone) {
-        formData.append('zone', payload.zone);
+      if (payload.label) {
+        formData.append('address_label', payload.label);
       }
+      formData.append('additional_directions', payload.additionalDirections || '');
+      formData.append('zone', payload.zone || '1');
 
       if (payload.apartment) {
         formData.append('apartment', payload.apartment);
+        formData.append('flat', payload.apartment);
       }
       if (payload.floor) {
         formData.append('floor', payload.floor);
@@ -318,10 +338,16 @@ export const addressService = {
       console.log('Update Address API - Response:', data);
       console.log('Update Address API - Status:', response.status);
 
-      if (!response.ok) {
-        throw new Error(
-          data?.message || `Request failed with status ${response.status}`,
-        );
+      if (!response.ok || data?.success === false) {
+        let errorMsg =
+          data?.message || `Request failed with status ${response.status}`;
+        if (data?.errors && typeof data.errors === 'object') {
+          const messages = Object.values(data.errors).flat().filter(Boolean);
+          if (messages.length > 0) {
+            errorMsg = messages.join('\n');
+          }
+        }
+        throw new Error(errorMsg);
       }
 
       return {
@@ -436,10 +462,19 @@ export const addressService = {
         );
       }
 
+      const rawData = data?.data;
+      const normalizedData = rawData
+        ? {
+            ...rawData,
+            label: rawData.label || rawData.address_label || '',
+            address_label: rawData.address_label || rawData.label || '',
+          }
+        : null;
+
       // Return data as-is since API returns single object in data field
       return {
         success: data?.success !== false,
-        data: data?.data || null,
+        data: normalizedData,
         message: data?.message,
       };
     } catch (error: any) {

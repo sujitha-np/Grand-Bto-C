@@ -10,7 +10,6 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
-import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../hooks/useTheme';
 import { fs, sw, sh } from '../utils/responsive';
@@ -32,17 +31,15 @@ interface CartScreenProps {
 }
 
 const CartScreen: React.FC<CartScreenProps> = ({ onBack, onSelectDate }) => {
-  const { t } = useTranslation();
   const colors = useTheme();
   const insets = useSafeAreaInsets();
   const scrollViewRef = useRef<ScrollView>(null);
 
   const [customerId, setCustomerId] = useState<string | undefined>(undefined);
   const [customerIdLoaded, setCustomerIdLoaded] = useState(false);
-  const [preorderDate, setPreorderDate] = useState<string>(
+  const [preorderDate] = useState<string>(
     new Date().toISOString().split('T')[0],
   );
-  const [orderType, setOrderType] = useState<'delivery' | 'pickup'>('delivery');
 
   useEffect(() => {
     const fetchCustomer = async () => {
@@ -267,6 +264,9 @@ const CartScreen: React.FC<CartScreenProps> = ({ onBack, onSelectDate }) => {
                   }, 200);
                 }}
                 onSave={(text, imageObj) => {
+                  if (!text.trim()) {
+                    return;
+                  }
                   if (customerId && cartData?.cart_id) {
                     saveSpecialRequest(
                       {

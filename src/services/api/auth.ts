@@ -19,6 +19,8 @@ export interface RegisterParams {
   gender: string;
   dob: string;
   password: string;
+  terms_accepted_at?: string;
+  agreed_to_terms?: boolean;
 }
 
 export const authService = {
@@ -47,6 +49,10 @@ export const authService = {
             gender: params.gender,
             dob: params.dob,
             password: params.password,
+            ...(params.terms_accepted_at && {
+              terms_accepted_at: params.terms_accepted_at,
+              agreed_to_terms: true,
+            }),
           },
           {
             headers: {

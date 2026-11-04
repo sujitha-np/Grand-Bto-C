@@ -49,6 +49,7 @@ export default function SpecialRequestSection({
   const [imageRemoved, setImageRemoved] = useState(false);
   const [previewModalVisible, setPreviewModalVisible] = useState(false);
   const [previewImageUri, setPreviewImageUri] = useState<string | null>(null);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     if (specialRequest !== undefined) {
@@ -89,6 +90,7 @@ export default function SpecialRequestSection({
     setSelectedImage(null);
     setExistingImageUrl(specialRequestImage);
     setImageRemoved(false);
+    setError('');
     setShowInput(true);
     if (onAddPress) onAddPress();
   };
@@ -184,6 +186,18 @@ export default function SpecialRequestSection({
   };
 
   const handleSave = () => {
+    if (!requestText.trim()) {
+      setError(
+        t(
+          'common.specialRequestRequired',
+          isArabic
+            ? 'يرجى إدخال طلبك الخاص'
+            : 'Please enter your special request',
+        ),
+      );
+      return;
+    }
+
     if (onSave) {
       const imgParam = selectedImage
         ? selectedImage
@@ -192,6 +206,7 @@ export default function SpecialRequestSection({
         : undefined;
       onSave(requestText.trim(), imgParam);
     }
+    setError('');
     setShowInput(false);
   };
 
@@ -284,6 +299,7 @@ export default function SpecialRequestSection({
                 setSelectedImage(null);
                 setExistingImageUrl(specialRequestImage);
                 setImageRemoved(false);
+                setError('');
                 setShowInput(true);
               }}
             >
@@ -324,11 +340,14 @@ export default function SpecialRequestSection({
             style={[
               styles.textInput,
               {
-                borderColor: colors.borderSubtle,
+                borderColor: error ? '#FF3B30' : colors.borderSubtle,
                 color: colors.text,
                 fontFamily: colors.fontRegular,
-                backgroundColor: colors.inputBackground || colors.background,
+                backgroundColor: error
+                  ? '#FFF5F5'
+                  : colors.inputBackground || colors.background,
               },
+              error ? styles.textInputError : null,
             ]}
             placeholder={
               isArabic
@@ -337,12 +356,18 @@ export default function SpecialRequestSection({
             }
             placeholderTextColor={colors.textMuted}
             value={requestText}
-            onChangeText={setRequestText}
+            onChangeText={text => {
+              setRequestText(text);
+              if (error) {
+                setError('');
+              }
+            }}
             multiline
             numberOfLines={3}
             textAlignVertical="top"
             autoFocus
           />
+          {error ? <Text style={styles.errorText}>{error}</Text> : null}
 
           {/* Image Attachment Row */}
           {currentDisplayImageUri ? (
@@ -434,6 +459,7 @@ export default function SpecialRequestSection({
                 setSelectedImage(null);
                 setExistingImageUrl(specialRequestImage);
                 setImageRemoved(false);
+                setError('');
               }}
             >
               <Text
@@ -569,6 +595,16 @@ const styles = StyleSheet.create({
     padding: sw(12),
     fontSize: fs(14),
     minHeight: sh(80),
+  },
+  textInputError: {
+    borderColor: '#FF3B30',
+    borderWidth: 1.5,
+  },
+  errorText: {
+    color: '#FF3B30',
+    fontSize: fs(12),
+    marginTop: sh(6),
+    marginLeft: sw(4),
   },
   uploadImageBtn: {
     marginTop: sh(10),

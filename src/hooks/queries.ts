@@ -8,7 +8,11 @@ import {
 } from '../services/api/address';
 import { checkoutService, CartCheckoutResponse } from '../services/api/checkout';
 import { orderService } from '../services/api/order';
-import { loyaltyService } from '../services/api/loyalty';
+import {
+  loyaltyService,
+  LoyaltyRedeemRequest,
+  LoyaltyRedeemResponse,
+} from '../services/api/loyalty';
 import { customerService } from '../services/api/customer';
 import { categoryService } from '../services/api/category';
 import { offerService } from '../services/api/offer';
@@ -629,6 +633,7 @@ export const useCheckout = () => {
       use_wallet: number;
       payment_type: number;
       promo_code?: string;
+      use_loyalty?: number;
     }) => {
       return checkoutService.placeOrder(payload);
     },
@@ -650,6 +655,15 @@ export const useCheckout = () => {
           // Invalidate orders queries to refresh order list
           queryClient.invalidateQueries({
             queryKey: ['orders'],
+          });
+          queryClient.invalidateQueries({
+            queryKey: ['order-history'],
+          });
+          queryClient.invalidateQueries({
+            queryKey: ['loyaltyPoints'],
+          });
+          queryClient.invalidateQueries({
+            queryKey: ['customer-profile'],
           });
           AsyncStorage.getAllKeys().then(keys => {
             const specialReqKeys = keys.filter(
@@ -735,7 +749,8 @@ export const useLoyaltyPoints = (customerId?: string) => {
       return data;
     },
     enabled: !!customerId,
-    staleTime: 60 * 1000, // 1 minute
+    staleTime: 0,
+    refetchOnMount: 'always',
   });
 };
 
@@ -864,6 +879,27 @@ export const useApplyPromocode = () => {
   });
 };
 
+export const useRedeemLoyalty = () => {
+  return useMutation({
+    mutationFn: (payload: LoyaltyRedeemRequest) =>
+      loyaltyService.redeemLoyalty(payload),
+    onSuccess: (data: LoyaltyRedeemResponse) => {
+      Toast.show({
+        type: 'success',
+        text1: 'Loyalty Points',
+        text2: data.message || 'Loyalty redemption calculated successfully',
+      });
+    },
+    onError: (error: any) => {
+      Toast.show({
+        type: 'error',
+        text1: 'Loyalty Points Error',
+        text2: error.message || 'Failed to redeem loyalty points.',
+      });
+    },
+  });
+};
+
 export const useSubmitFeedback = () => {
   return useMutation({
     mutationFn: async (feedbackData: any) => {
@@ -953,9 +989,19 @@ export const useCancelOrder = () => {
     }) => {
       return orderService.cancelOrder(cancelData);
     },
-    onSuccess: data => {
+    onSuccess: (data, variables) => {
       queryClient.invalidateQueries({ queryKey: ['orders'] });
       queryClient.invalidateQueries({ queryKey: ['order-history'] });
+      queryClient.invalidateQueries({ queryKey: ['loyaltyPoints'] });
+      queryClient.invalidateQueries({ queryKey: ['customer-profile'] });
+      if (variables?.customer_id) {
+        queryClient.invalidateQueries({
+          queryKey: ['loyaltyPoints', String(variables.customer_id)],
+        });
+        queryClient.invalidateQueries({
+          queryKey: ['customer-profile', String(variables.customer_id)],
+        });
+      }
       Toast.show({
         type: 'success',
         text1: 'Order Cancelled',

@@ -22,15 +22,19 @@ import { Images } from '../assets/images';
 
 interface LoyaltyPointsScreenProps {
   onBack?: () => void;
+  customerId?: string;
 }
 
 const LoyaltyPointsScreen: React.FC<LoyaltyPointsScreenProps> = ({
   onBack,
+  customerId: propCustomerId,
 }) => {
   const { t } = useTranslation();
   const colors = useTheme();
   const insets = useSafeAreaInsets();
-  const [customerId, setCustomerId] = useState<string | undefined>(undefined);
+  const [customerId, setCustomerId] = useState<string | undefined>(
+    propCustomerId,
+  );
   const [refreshing, setRefreshing] = useState(false);
 
   console.log('LoyaltyPointsScreen rendered');
@@ -41,20 +45,31 @@ const LoyaltyPointsScreen: React.FC<LoyaltyPointsScreenProps> = ({
   );
 
   useEffect(() => {
-    const fetchCustomer = async () => {
-      const id = await AsyncStorage.getItem('customerId');
-      if (id) {
-        setCustomerId(id);
-      }
-    };
-    fetchCustomer();
-  }, []);
+    if (propCustomerId) {
+      setCustomerId(String(propCustomerId));
+    } else {
+      const fetchCustomer = async () => {
+        const id = await AsyncStorage.getItem('customerId');
+        if (id) {
+          setCustomerId(id);
+        }
+      };
+      fetchCustomer();
+    }
+  }, [propCustomerId]);
 
   const {
     data: loyaltyResponse,
     isLoading,
     refetch,
   } = useLoyaltyPoints(customerId);
+
+  // Automatically refetch when customerId is available/mounted to guarantee fresh points
+  useEffect(() => {
+    if (customerId) {
+      refetch();
+    }
+  }, [customerId, refetch]);
 
   const { data: profileResponse } = useCustomerProfile(customerId);
   const userName = profileResponse?.data?.name_en || 'Sara';

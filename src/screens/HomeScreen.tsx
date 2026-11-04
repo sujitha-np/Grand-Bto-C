@@ -17,7 +17,6 @@ import { useTranslation } from 'react-i18next';
 import { useTheme } from '../hooks/useTheme';
 import { fs, sw, sh } from '../utils/responsive';
 import { Images } from '../assets/images';
-import { Department } from '../services/api/department';
 import { Category } from '../services/api/category';
 import { Product } from '../services/api/product';
 import {
@@ -40,6 +39,7 @@ import PromoBannersSection from '../components/home/PromoBannersSection';
 import CategoriesSection from '../components/home/CategoriesSection';
 import ProductsSection from '../components/home/ProductsSection';
 import CategoriesCarousel from '../components/home/CategoriesCarousel';
+import { prefetchProductsImages } from '../utils/imagePrefetch';
 
 interface HomeScreenProps {
   customerId?: string | number;
@@ -54,7 +54,7 @@ interface HomeScreenProps {
 
 function HomeScreen({
   customerId: propCustomerId,
-  onSearch,
+  onSearch: _onSearch,
   onShowCart,
   onShowProductDetail,
   onShowOfferedProducts,
@@ -85,10 +85,13 @@ function HomeScreen({
   // Fetch default address
   const { data: defaultAddressData } = useDefaultAddress(customerId);
   const defaultAddress = defaultAddressData?.data;
-  const locationLabel = defaultAddress?.address_type
-    ? defaultAddress.address_type.charAt(0).toUpperCase() +
-      defaultAddress.address_type.slice(1)
-    : 'Home';
+  const locationLabel =
+    defaultAddress?.label ||
+    defaultAddress?.address_label ||
+    (defaultAddress?.address_type
+      ? defaultAddress.address_type.charAt(0).toUpperCase() +
+        defaultAddress.address_type.slice(1)
+      : 'Home');
 
   useEffect(() => {
     if (propCustomerId) {
@@ -111,20 +114,28 @@ function HomeScreen({
 
   const {
     data: departmentsData,
-    error: departmentsError,
     refetch: refetchDepartments,
   } = useDepartments();
   const { data: categoriesData, refetch: refetchCategories } = useCategories();
   const {
     data: offersData,
     refetch: refetchOffers,
-    isLoading: isLoadingOffers,
   } = useOffers();
-  const { data: allProductsData, refetch: refetchProducts } = useProducts();
-  const { data: deptProductsData, refetch: refetchDeptProducts } =
-    useProductsByDepartment(selectedDepartmentId);
-  const { data: searchProductsData, refetch: refetchSearchProducts } =
-    useSearchProducts(searchText);
+  const {
+    data: allProductsData,
+    refetch: refetchProducts,
+    isLoading: isLoadingAllProducts,
+  } = useProducts();
+  const {
+    data: deptProductsData,
+    refetch: refetchDeptProducts,
+    isFetching: isFetchingDeptProducts,
+  } = useProductsByDepartment(selectedDepartmentId);
+  const {
+    data: searchProductsData,
+    refetch: refetchSearchProducts,
+    isFetching: isFetchingSearchProducts,
+  } = useSearchProducts(searchText);
   const {
     data: notificationsData,
     refetch: refetchNotifications,
@@ -176,12 +187,34 @@ function HomeScreen({
       : notificationsData?.data?.unread_count || 0;
 
   // Determine which products to show based on search state
-  const products =
+  const products = React.useMemo(() => {
+    if (searchText.trim().length >= 2) {
+      return searchProductsData?.data || [];
+    }
+    if (selectedDepartmentId) {
+      return deptProductsData?.products || deptProductsData?.data || [];
+    }
+    return allProductsData?.products || allProductsData?.data || [];
+  }, [
+    searchText,
+    searchProductsData,
+    selectedDepartmentId,
+    deptProductsData,
+    allProductsData,
+  ]);
+
+  const isProductsLoading =
     searchText.trim().length >= 2
-      ? searchProductsData?.data || []
+      ? isFetchingSearchProducts
       : selectedDepartmentId
-      ? deptProductsData?.products || deptProductsData?.data || []
-      : allProductsData?.products || allProductsData?.data || [];
+      ? isFetchingDeptProducts
+      : isLoadingAllProducts;
+
+  useEffect(() => {
+    if (products && products.length > 0) {
+      prefetchProductsImages(products, 8);
+    }
+  }, [products]);
 
   const styles = React.useMemo(
     () => createStyles(colors, insets),
@@ -276,6 +309,7 @@ function HomeScreen({
       <ScrollView
         ref={scrollViewRef}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.scrollContent}
         refreshControl={
           <RefreshControl
@@ -414,6 +448,24 @@ function HomeScreen({
                 }
               }}
             />
+            {searchText.length > 0 && (
+              <TouchableOpacity
+                onPress={() => {
+                  setSearchText('');
+                }}
+                style={styles.clearSearchButton}
+                activeOpacity={0.7}
+                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                accessibilityLabel="Clear search"
+                accessibilityRole="button"
+              >
+                <Image
+                  source={Images.clear}
+                  style={styles.clearIconImage}
+                  resizeMode="contain"
+                />
+              </TouchableOpacity>
+            )}
           </View>
         </ImageBackground>
 
@@ -445,6 +497,7 @@ function HomeScreen({
         >
           <ProductsSection
             products={products}
+            isLoading={isProductsLoading}
             onProductPress={handleProductPress}
             onShowCart={onShowCart}
             onAddPress={async product => {
@@ -496,10 +549,12 @@ function HomeScreen({
                   resizeMode="contain"
                 />
                 <Text style={styles.modalTitle}>
-                  {defaultAddress?.address_type
-                    ? defaultAddress.address_type.charAt(0).toUpperCase() +
-                      defaultAddress.address_type.slice(1)
-                    : 'Location'}
+                  {defaultAddress?.label ||
+                    defaultAddress?.address_label ||
+                    (defaultAddress?.address_type
+                      ? defaultAddress.address_type.charAt(0).toUpperCase() +
+                        defaultAddress.address_type.slice(1)
+                      : 'Location')}
                 </Text>
               </View>
               <TouchableOpacity
@@ -654,6 +709,17 @@ const createStyles = (colors: any, insets: any) =>
       padding: 0,
       color: colors.text,
       fontFamily: colors.fontRegular,
+    },
+    clearSearchButton: {
+      padding: sw(4),
+      marginLeft: sw(6),
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    clearIconImage: {
+      width: sw(18),
+      height: sw(18),
+      tintColor: colors.textSecondary,
     },
     modalOverlay: {
       flex: 1,

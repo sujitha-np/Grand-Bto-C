@@ -28,6 +28,8 @@ import Toast from 'react-native-toast-message';
 import Header from '../components/common/Header';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Images } from '../assets/images';
+import { AppImage } from '../components/common';
+import { prefetchProductsImages } from '../utils/imagePrefetch';
 
 interface CategoryProductsScreenProps {
   categoryId: number;
@@ -104,6 +106,12 @@ function CategoryProductsScreen({
 
   const categoryProducts = data?.data || [];
   const categoryInfo = data?.category;
+
+  useEffect(() => {
+    if (categoryProducts && categoryProducts.length > 0) {
+      prefetchProductsImages(categoryProducts);
+    }
+  }, [categoryProducts]);
 
   const isArabic = i18n.language?.startsWith('ar');
   const title = isArabic
@@ -218,8 +226,8 @@ function CategoryProductsScreen({
         }}
       >
         <View style={styles.imageWrapper}>
-          <Image
-            source={{ uri: imageUrl }}
+          <AppImage
+            uri={item.image}
             style={[styles.productImage, disabled && styles.productImageDisabled]}
             resizeMode="cover"
           />

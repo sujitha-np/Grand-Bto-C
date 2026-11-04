@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
+  ActivityIndicator,
   Image,
   StyleSheet,
   Text,
@@ -10,7 +11,6 @@ import { useTranslation } from 'react-i18next';
 import { useTheme } from '../../hooks/useTheme';
 import { fs, sw, sh } from '../../utils/responsive';
 import { Product } from '../../services/api/product';
-import { BASE_URL } from '../../constants/api';
 import {
   useWishlist,
   useAddToWishlist,
@@ -18,12 +18,13 @@ import {
   useCart,
 } from '../../hooks/queries';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import Toast from 'react-native-toast-message';
+import { AppImage } from '../common';
 
 import { Images } from '../../assets/images';
 
 interface ProductsSectionProps {
   products: Product[];
+  isLoading?: boolean;
   onProductPress?: (product: Product) => void;
   onAddPress?: (product: Product) => void;
   onShowCart?: () => void;
@@ -31,6 +32,7 @@ interface ProductsSectionProps {
 
 function ProductsSection({
   products,
+  isLoading,
   onProductPress,
   onAddPress,
   onShowCart,
@@ -126,11 +128,41 @@ function ProductsSection({
     }
   };
 
+  if (isLoading) {
+    return (
+      <View style={[styles.container, styles.centerContainer]}>
+        <ActivityIndicator size="small" color={colors.primary} />
+      </View>
+    );
+  }
+
+  if (products.length === 0) {
+    return (
+      <View style={styles.container}>
+        <View style={styles.emptyContainer}>
+          <Image
+            source={Images.bag}
+            style={styles.emptyIcon}
+            resizeMode="contain"
+          />
+          <Text style={styles.emptyTitle}>
+            {t('home.noProductsTitle', 'No Products Available')}
+          </Text>
+          <Text style={styles.emptyText}>
+            {t(
+              'home.noProductsDesc',
+              'There are no products found in this category at the moment.',
+            )}
+          </Text>
+        </View>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.container}>
       <View style={styles.gridContainer}>
         {products.map(product => {
-          const imageUrl = `${BASE_URL}${product.image}`;
           const isInWishlist = wishlistProductIds.has(product.id);
           const isOutOrInactive =
             product.status === 0 || product.product_status === 0;
@@ -157,8 +189,8 @@ function ProductsSection({
               }}
             >
               <View style={styles.imageWrapper}>
-                <Image
-                  source={{ uri: imageUrl }}
+                <AppImage
+                  uri={product.image}
                   style={[
                     styles.productImage,
                     disabled && styles.productImageDisabled,
@@ -375,6 +407,7 @@ const createStyles = (colors: any) =>
       borderRadius: sw(24),
       overflow: 'hidden',
       marginBottom: sh(12),
+      backgroundColor: colors.card || '#F2F2F4',
     },
     productImage: {
       width: '100%',
@@ -506,6 +539,41 @@ const createStyles = (colors: any) =>
       fontSize: fs(10),
       marginTop: 0,
       fontFamily: colors.fontBold,
+    },
+    emptyContainer: {
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingVertical: sh(48),
+      paddingHorizontal: sw(32),
+      backgroundColor: colors.card,
+      borderRadius: sw(16),
+      marginVertical: sh(10),
+    },
+    emptyIcon: {
+      width: sw(60),
+      height: sw(60),
+      tintColor: colors.primary,
+      marginBottom: sh(14),
+      opacity: 0.85,
+    },
+    emptyTitle: {
+      fontSize: fs(16),
+      color: colors.text,
+      fontFamily: colors.fontBold,
+      marginBottom: sh(6),
+      textAlign: 'center',
+    },
+    emptyText: {
+      fontSize: fs(13),
+      color: colors.textSecondary || colors.textMuted || '#888888',
+      fontFamily: colors.fontRegular,
+      textAlign: 'center',
+      lineHeight: fs(18),
+    },
+    centerContainer: {
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingVertical: sh(40),
     },
   });
 

@@ -14,7 +14,7 @@ import { useTheme } from '../../hooks/useTheme';
 import { sw, sh } from '../../utils/responsive';
 import { BASE_URL } from '../../constants/api';
 import { Category } from '../../services/api/category';
-import { prefetchCategoriesImages } from '../../utils/imagePrefetch';
+import { prefetchCategoriesImages, getFullImageUrl } from '../../utils/imagePrefetch';
 import { Images } from '../../assets/images';
 
 interface CategoriesCarouselProps {
@@ -157,7 +157,7 @@ function CategoriesCarousel({
             >
               <Image
                 source={{
-                  uri: `${BASE_URL}${category.image}`,
+                  uri: getFullImageUrl(category.image)!,
                   cache: 'force-cache',
                 }}
                 style={styles.categoryImage}

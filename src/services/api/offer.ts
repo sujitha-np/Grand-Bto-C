@@ -1,6 +1,6 @@
 import apiClient from './client';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { prefetchOffersImages } from '../../utils/imagePrefetch';
+import { prefetchOffersImages, prefetchProductsImages } from '../../utils/imagePrefetch';
 
 const OFFERS_CACHE_KEY = '@cache_home_offers';
 
@@ -124,6 +124,13 @@ export const offerService = {
 
       if (data?.success === false || data?.error) {
         throw new Error('Failed to fetch offered products');
+      }
+
+      if (data?.data && Array.isArray(data.data)) {
+        const products = data.data
+          .map((item: any) => item.product)
+          .filter(Boolean);
+        prefetchProductsImages(products);
       }
 
       return data;

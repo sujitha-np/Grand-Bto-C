@@ -19,6 +19,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import Toast from 'react-native-toast-message';
 import Header from '../components/common/Header';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AppImage } from '../components/common';
 
 interface OfferedProductsScreenProps {
   offerId: number;
@@ -129,8 +130,8 @@ function OfferedProductsScreen({
         activeOpacity={0.8}
         onPress={() => handleProductPress(product, item.offer_price)}
       >
-        <Image
-          source={{ uri: `${BASE_URL}${product.image}` }}
+        <AppImage
+          uri={product.image}
           style={styles.productImage}
           resizeMode="cover"
         />
