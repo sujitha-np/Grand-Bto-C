@@ -1,5 +1,5 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BASE_URL } from '../../constants/api';
+import { getAuthToken } from '../../utils/authStorage';
 
 export interface PointHistory {
   id: number;
@@ -60,7 +60,7 @@ export const loyaltyService = {
   getLoyaltyPoints: async (
     customerId: string,
   ): Promise<LoyaltyPointsResponse> => {
-    const token = await AsyncStorage.getItem('userToken');
+    const token = await getAuthToken();
 
     const response = await fetch(
       `${BASE_URL}/api/customer/loyalty-points/${customerId}`,
@@ -87,7 +87,7 @@ export const loyaltyService = {
   redeemLoyalty: async (
     payload: LoyaltyRedeemRequest,
   ): Promise<LoyaltyRedeemResponse> => {
-    const token = await AsyncStorage.getItem('userToken');
+    const token = await getAuthToken();
 
     const formData = new FormData();
     formData.append('customer_id', String(payload.customer_id));

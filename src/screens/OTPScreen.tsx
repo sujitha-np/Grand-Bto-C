@@ -17,7 +17,7 @@ import { fs, sw, sh } from '../utils/responsive';
 import { Button, Header } from '../components/common';
 import { authService } from '../services/api/auth';
 import Toast from 'react-native-toast-message';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { setAuthCredentials } from '../utils/authStorage';
 
 interface OTPScreenProps {
   onBack: () => void;
@@ -126,8 +126,6 @@ function OTPScreen({ onBack, onContinue, customerId }: OTPScreenProps) {
     setLoading(true);
     try {
       const resp = await authService.verifyOtp(customerId, code);
-      console.log('OTP Verification Response:', resp);
-      await AsyncStorage.setItem('customerId', String(customerId));
 
       // Try to save token from response (might be at resp.token, resp.data.token, etc.)
       const token =
@@ -138,13 +136,7 @@ function OTPScreen({ onBack, onContinue, customerId }: OTPScreenProps) {
         resp?.data?.customer?.token ||
         resp?.customer?.token ||
         resp?.data?.data?.token;
-      console.log('Token found:', token ? 'YES' : 'NO');
-      if (token) {
-        await AsyncStorage.setItem('userToken', token);
-        console.log('Token saved to AsyncStorage');
-      } else {
-        console.warn('No token found in OTP response', resp);
-      }
+      await setAuthCredentials(customerId, token);
 
       Toast.show({
         type: 'success',

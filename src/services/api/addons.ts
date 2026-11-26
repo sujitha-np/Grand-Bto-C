@@ -1,5 +1,5 @@
 import apiClient from './client';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getCachedCustomerId } from '../../utils/authStorage';
 
 export interface Addon {
   id: number;
@@ -28,26 +28,13 @@ export interface AddonsResponse {
 export const addonsService = {
   async getAddons(): Promise<AddonsResponse> {
     try {
-      const customerId = await AsyncStorage.getItem('customerId');
-      console.log('Addons Service - Customer ID:', customerId);
-      console.log('Addons Service - Calling API: POST /products/addons');
+      const customerId = await getCachedCustomerId();
 
       const response = await apiClient.post<AddonsResponse>(
         '/products/addons',
         {
           customer_id: customerId || '',
         },
-      );
-
-      console.log(
-        'Addons Service - Full Response:',
-        JSON.stringify(response, null, 2),
-      );
-      console.log('Addons Service - Response Data:', response.data);
-      console.log('Addons Service - Data Array:', response.data?.data);
-      console.log(
-        'Addons Service - Array Length:',
-        response.data?.data?.length,
       );
 
       return response.data;

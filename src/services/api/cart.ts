@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BASE_URL } from '../../constants/api';
+import { getAuthToken } from '../../utils/authStorage';
 
 export interface CartItem {
   product_id: string;
@@ -49,13 +49,15 @@ export interface AddToCartResponse {
 export const cartService = {
   getCart: async (
     customerId: string,
-    preorderDate: string,
+    preorderDate?: string,
   ): Promise<CartResponse> => {
-    const token = await AsyncStorage.getItem('userToken');
+    const token = await getAuthToken();
 
     const formData = new FormData();
     formData.append('customer_id', customerId);
-    formData.append('preorder_date', preorderDate);
+    if (preorderDate) {
+      formData.append('preorder_date', preorderDate);
+    }
 
     const response = await fetch(`${BASE_URL}/api/customer/cart/get`, {
       method: 'POST',
@@ -83,15 +85,17 @@ export const cartService = {
     customerId: string,
     productId: string,
     quantity: string,
-    preorderDate: string,
+    preorderDate?: string,
   ): Promise<AddToCartResponse> => {
-    const token = await AsyncStorage.getItem('userToken');
+    const token = await getAuthToken();
 
     const formData = new FormData();
     formData.append('customer_id', customerId);
     formData.append('product_id', productId);
     formData.append('quantity', quantity);
-    formData.append('preorder_date', preorderDate);
+    if (preorderDate) {
+      formData.append('preorder_date', preorderDate);
+    }
 
     const response = await fetch(`${BASE_URL}/api/customer/cart/add`, {
       method: 'POST',
@@ -121,7 +125,7 @@ export const cartService = {
     productId: string,
     quantity: string,
   ): Promise<AddToCartResponse> => {
-    const token = await AsyncStorage.getItem('userToken');
+    const token = await getAuthToken();
 
     const formData = new FormData();
     formData.append('customer_id', customerId);
@@ -156,7 +160,7 @@ export const cartService = {
     cartId: string,
     productId: string,
   ): Promise<AddToCartResponse> => {
-    const token = await AsyncStorage.getItem('userToken');
+    const token = await getAuthToken();
 
     console.log('Removing from cart:', { customerId, cartId, productId });
 
@@ -199,7 +203,7 @@ export const cartService = {
     specialRequest: string,
     specialRequestImage?: { uri: string; name?: string; type?: string } | null,
   ): Promise<AddToCartResponse> => {
-    const token = await AsyncStorage.getItem('userToken');
+    const token = await getAuthToken();
 
     const formData = new FormData();
     if (cartId) {

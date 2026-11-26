@@ -49,7 +49,7 @@ export const useNotifications = (customerId?: string | number) => {
       return notificationService.getNotifications(customerId);
     },
     enabled: !!customerId,
-    staleTime: 0,
+    staleTime: 30 * 1000,
     refetchInterval: 30 * 1000,
   });
 };
@@ -138,12 +138,7 @@ export const useUpdateCustomerProfile = () => {
 export const useProducts = () => {
   return useQuery({
     queryKey: ['products'],
-    queryFn: async () => {
-      console.log('Fetching products...');
-      const data = await productService.getProducts();
-      console.log('Products fetched:', data);
-      return data;
-    },
+    queryFn: () => productService.getProducts(),
     staleTime: 5 * 60 * 1000, // 5 minutes
   });
 };
@@ -153,10 +148,7 @@ export const useProductsByDepartment = (departmentId?: number) => {
     queryKey: ['products', 'department', departmentId],
     queryFn: async () => {
       if (!departmentId) return { data: [] };
-      console.log(`Fetching products for department ${departmentId}...`);
-      const data = await productService.getProductsByDepartment(departmentId);
-      console.log(`Products fetched for department ${departmentId}:`, data);
-      return data;
+      return productService.getProductsByDepartment(departmentId);
     },
     enabled: !!departmentId,
     staleTime: 5 * 60 * 1000, // 5 minutes
@@ -168,10 +160,7 @@ export const useCategoryProducts = (categoryId?: number) => {
     queryKey: ['products', 'category', categoryId],
     queryFn: async () => {
       if (!categoryId) return { success: false, data: [] };
-      console.log(`Fetching products for category ${categoryId}...`);
-      const data = await productService.getProductsByCategory(categoryId);
-      console.log(`Products fetched for category ${categoryId}:`, data);
-      return data;
+      return productService.getProductsByCategory(categoryId);
     },
     enabled: !!categoryId,
     staleTime: 5 * 60 * 1000, // 5 minutes
@@ -185,26 +174,22 @@ export const useSearchProducts = (searchTerm: string) => {
       if (!searchTerm || searchTerm.trim() === '') {
         return { data: [] };
       }
-      console.log(`Searching products with term: ${searchTerm}...`);
-      const data = await productService.searchProducts(searchTerm);
-      console.log(`Search results:`, data);
-      return data;
+      return productService.searchProducts(searchTerm);
     },
     enabled: !!searchTerm && searchTerm.trim() !== '',
     staleTime: 30 * 1000, // 30 seconds
   });
 };
 
-export const useCart = (customerId?: string, preorderDate?: string) => {
+export const useCart = (customerId?: string, _preorderDate?: string) => {
   return useQuery({
-    queryKey: ['cart', customerId, preorderDate],
+    queryKey: ['cart', customerId],
     queryFn: async () => {
-      if (!customerId || !preorderDate) return { data: { carts: [] } };
-      const data = await cartService.getCart(customerId, preorderDate);
-      return data;
+      if (!customerId) return { success: false, data: { cart: null } };
+      return cartService.getCart(customerId);
     },
-    enabled: !!customerId && !!preorderDate,
-    staleTime: 0, // Always fetch latest cart
+    enabled: !!customerId,
+    staleTime: 5 * 1000,
   });
 };
 
@@ -216,7 +201,7 @@ export const useAddToCart = () => {
       customerId: string;
       productId: string;
       quantity: string;
-      preorderDate: string;
+      preorderDate?: string;
     }) => {
       return cartService.addToCart(
         params.customerId,
@@ -225,7 +210,7 @@ export const useAddToCart = () => {
         params.preorderDate,
       );
     },
-    onSuccess: (data, variables) => {
+    onSuccess: (data) => {
       if (data.success) {
         Toast.show({
           type: 'success',
@@ -234,7 +219,7 @@ export const useAddToCart = () => {
         });
         // Invalidate cart query to refetch
         queryClient.invalidateQueries({
-          queryKey: ['cart', variables.customerId, variables.preorderDate],
+          queryKey: ['cart'],
         });
       } else {
         Toast.show({
@@ -263,7 +248,7 @@ export const useUpdateCartQuantity = () => {
       cartId: string;
       productId: string;
       quantity: string;
-      preorderDate: string;
+      preorderDate?: string;
     }) => {
       return cartService.updateCartQuantity(
         params.customerId,
@@ -275,19 +260,18 @@ export const useUpdateCartQuantity = () => {
     onMutate: async (variables) => {
       // Cancel any outgoing refetches (so they don't overwrite our optimistic update)
       await queryClient.cancelQueries({
-        queryKey: ['cart', variables.customerId, variables.preorderDate],
+        queryKey: ['cart', variables.customerId],
       });
 
       // Snapshot the previous value
       const previousCart = queryClient.getQueryData([
         'cart',
         variables.customerId,
-        variables.preorderDate,
       ]);
 
       // Optimistically update to the new value
       queryClient.setQueryData(
-        ['cart', variables.customerId, variables.preorderDate],
+        ['cart', variables.customerId],
         (old: any) => {
           if (!old) return old;
           const updatedItems = (old.data?.cart?.items || []).map((item: any) => {
@@ -329,7 +313,7 @@ export const useUpdateCartQuantity = () => {
       // Rollback to the previous value if mutation fails
       if (context?.previousCart) {
         queryClient.setQueryData(
-          ['cart', variables.customerId, variables.preorderDate],
+          ['cart', variables.customerId],
           context.previousCart,
         );
       }
@@ -348,10 +332,10 @@ export const useUpdateCartQuantity = () => {
         });
       }
     },
-    onSettled: (data, error, variables) => {
+    onSettled: () => {
       // Always refetch after error or success to keep server in sync
       queryClient.invalidateQueries({
-        queryKey: ['cart', variables.customerId, variables.preorderDate],
+        queryKey: ['cart'],
       });
     },
   });
@@ -365,7 +349,7 @@ export const useRemoveFromCart = () => {
       customerId: string;
       cartId: string;
       productId: string;
-      preorderDate: string;
+      preorderDate?: string;
     }) => {
       return cartService.removeFromCart(
         params.customerId,
@@ -376,19 +360,18 @@ export const useRemoveFromCart = () => {
     onMutate: async (variables) => {
       // Cancel any outgoing refetches (so they don't overwrite our optimistic update)
       await queryClient.cancelQueries({
-        queryKey: ['cart', variables.customerId, variables.preorderDate],
+        queryKey: ['cart', variables.customerId],
       });
 
       // Snapshot the previous value
       const previousCart = queryClient.getQueryData([
         'cart',
         variables.customerId,
-        variables.preorderDate,
       ]);
 
       // Optimistically update to the new value (remove the item)
       queryClient.setQueryData(
-        ['cart', variables.customerId, variables.preorderDate],
+        ['cart', variables.customerId],
         (old: any) => {
           if (!old) return old;
           const updatedItems = (old.data?.cart?.items || []).filter(
@@ -424,7 +407,7 @@ export const useRemoveFromCart = () => {
       // Rollback to the previous value if mutation fails
       if (context?.previousCart) {
         queryClient.setQueryData(
-          ['cart', variables.customerId, variables.preorderDate],
+          ['cart', variables.customerId],
           context.previousCart,
         );
       }
@@ -442,10 +425,10 @@ export const useRemoveFromCart = () => {
         text2: data.message || 'Item removed from cart successfully!',
       });
     },
-    onSettled: (data, error, variables) => {
+    onSettled: () => {
       // Always refetch after error or success to keep server in sync
       queryClient.invalidateQueries({
-        queryKey: ['cart', variables.customerId, variables.preorderDate],
+        queryKey: ['cart'],
       });
     },
   });
@@ -761,12 +744,10 @@ export const useWishlist = (customerId?: string) => {
       if (!customerId) {
         return { success: true, data: [] };
       }
-      const data = await wishlistService.getWishlist(customerId);
-      console.log('Wishlist data fetched:', JSON.stringify(data, null, 2));
-      return data;
+      return wishlistService.getWishlist(customerId);
     },
     enabled: !!customerId,
-    staleTime: 0, // Always fetch fresh data
+    staleTime: 60 * 1000, // Mutations invalidate immediately
   });
 };
 

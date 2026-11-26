@@ -1,5 +1,5 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BASE_URL } from '../../constants/api';
+import { getAuthToken } from '../../utils/authStorage';
 
 export interface OrderProduct {
   id: number;
@@ -75,7 +75,7 @@ export const orderService = {
     customerId: string,
     orderDate: string,
   ): Promise<OrdersResponse> => {
-    const token = await AsyncStorage.getItem('userToken');
+    const token = await getAuthToken();
 
     const formData = new FormData();
     formData.append('customer_id', customerId);
@@ -104,7 +104,7 @@ export const orderService = {
   getOrderHistory: async (
     customerId: string,
   ): Promise<OrderHistoryResponse> => {
-    const token = await AsyncStorage.getItem('userToken');
+    const token = await getAuthToken();
 
     const formData = new FormData();
     formData.append('customer_id', customerId);
@@ -135,7 +135,7 @@ export const orderService = {
     cancel_reason?: string;
     refund_type?: string;
   }): Promise<{ success: boolean; message: string; data?: any }> => {
-    const token = await AsyncStorage.getItem('userToken');
+    const token = await getAuthToken();
     const url = `${BASE_URL}/api/customer/cancel-order`;
 
     console.log('==============================================');

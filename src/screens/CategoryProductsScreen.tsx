@@ -59,7 +59,7 @@ function CategoryProductsScreen({
   const { data: wishlistData } = useWishlist(customerId);
   const { mutateAsync: addToWishlist } = useAddToWishlist();
   const { mutateAsync: removeFromWishlist } = useRemoveFromWishlist();
-  const { data: cartResponse } = useCart(customerId, today);
+  const { data: cartResponse } = useCart(customerId);
 
   const cartItems: any[] = React.useMemo(() => {
     const cartData = (cartResponse?.data as any)?.cart;
@@ -170,12 +170,10 @@ function CategoryProductsScreen({
     }
 
     try {
-      const today = new Date().toISOString().split('T')[0];
       await addToCart({
         customerId,
         productId: product.id.toString(),
         quantity: '1',
-        preorderDate: today,
       });
       const prodName = isArabic
         ? product.name_ar || product.name_en

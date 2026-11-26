@@ -2,7 +2,7 @@ import apiClient from './client';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { prefetchCategoriesImages } from '../../utils/imagePrefetch';
 
-const CATEGORIES_CACHE_KEY = '@cache_home_categories';
+export const CATEGORIES_CACHE_KEY = '@cache_home_categories';
 
 export interface Category {
   id: number;

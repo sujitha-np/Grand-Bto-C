@@ -290,5 +290,13 @@
     "contactSupport": "Questions about our policies?",
     "contactSupportDesc": "If you have any questions or concerns regarding our policies, feel free to contact us.",
     "contactUs": "Contact Support"
+  },
+  "productDetail": {
+    "ingredients": "Ingredients",
+    "itemsCount": "{{count}} Items",
+    "allergens": "Allergens",
+    "calories": "Calories",
+    "nutrition": "Nutrition",
+    "weight": "Weight"
   }
 }

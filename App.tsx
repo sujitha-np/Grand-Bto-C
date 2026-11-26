@@ -56,16 +56,21 @@ import CancellationPolicyScreen from './src/screens/CancellationPolicyScreen';
 import { SavedAddress } from './src/services/api/address';
 import { Product } from './src/services/api/product';
 import { Order } from './src/services/api/order';
-import { cartService } from './src/services/api/cart';
-import { categoryService } from './src/services/api/category';
-import { offerService } from './src/services/api/offer';
-import { departmentService } from './src/services/api/department';
+import { CATEGORIES_CACHE_KEY } from './src/services/api/category';
+import { OFFERS_CACHE_KEY } from './src/services/api/offer';
+import { DEPARTMENTS_CACHE_KEY } from './src/services/api/department';
+import { PRODUCTS_CACHE_KEY } from './src/services/api/product';
 import { useTheme } from './src/hooks/useTheme';
-import { useAddToCart, useProducts } from './src/hooks/queries';
+import { useAddToCart } from './src/hooks/queries';
 import { fs, sw, sh } from './src/utils/responsive';
 import Toast, { BaseToast, ErrorToast } from 'react-native-toast-message';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { authEvents } from './src/services/api/authEvents';
+import {
+  clearAuthCredentials,
+  getAuthToken,
+  hydrateAuthStorage,
+} from './src/utils/authStorage';
 
 // Wrap global fetch to intercept 401 Unauthorized responses
 const originalFetch = (globalThis as any).fetch;
@@ -82,9 +87,8 @@ const originalFetch = (globalThis as any).fetch;
         urlStr.includes('/forgot-password') ||
         urlStr.includes('/reset-password');
 
-      const token = await AsyncStorage.getItem('userToken');
+      const token = await getAuthToken();
       if (token && !isAuthEndpoint) {
-        console.log('Global Fetch Interceptor - 401 Unauthorized detected on:', urlStr);
         authEvents.emitUnauthorized();
       }
     }
@@ -122,7 +126,7 @@ const toastConfig = {
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      retry: 2,
+      retry: 1,
       refetchOnWindowFocus: false,
     },
   },
@@ -157,8 +161,10 @@ function App() {
 
 function AppContent() {
   const [screen, setScreen] = useState<Screen>('splash');
+  const [isBootstrapping, setIsBootstrapping] = useState(true);
   const [customerId, setCustomerId] = useState<number | null>(null);
   const screenRef = useRef(screen);
+  const colors = useTheme();
 
   useEffect(() => {
     screenRef.current = screen;
@@ -181,11 +187,24 @@ function AppContent() {
   }, []);
 
   useEffect(() => {
-    const initLanguageAndAuth = async () => {
+    let isMounted = true;
+    const bootstrapApp = async () => {
       try {
-        const storedLang = (await AsyncStorage.getItem(
+        const entries = await AsyncStorage.multiGet([
           LANGUAGE_STORAGE_KEY,
-        )) as Language | null;
+          THEME_STORAGE_KEY,
+          'customerId',
+          'userToken',
+          CATEGORIES_CACHE_KEY,
+          OFFERS_CACHE_KEY,
+          DEPARTMENTS_CACHE_KEY,
+          PRODUCTS_CACHE_KEY,
+        ]);
+
+        if (!isMounted) return;
+
+        const map = new Map(entries);
+        const storedLang = map.get(LANGUAGE_STORAGE_KEY) as Language | null;
         if (storedLang === 'ar' || storedLang === 'en') {
           const isRTL = storedLang === 'ar';
           I18nManager.allowRTL(true);
@@ -195,49 +214,55 @@ function AppContent() {
         } else {
           I18nManager.allowRTL(true);
         }
-      } catch (e) {
-        // ignore
-      }
 
-      try {
-        const storedTheme = (await AsyncStorage.getItem(
-          THEME_STORAGE_KEY,
-        )) as ThemeMode | null;
+        const storedTheme = map.get(THEME_STORAGE_KEY) as ThemeMode | null;
         if (storedTheme === 'dark' || storedTheme === 'light') {
           store.dispatch(setTheme(storedTheme));
         }
-      } catch (e) {
-        // ignore storage errors
-      }
 
-      try {
-        const storedId = await AsyncStorage.getItem('customerId');
+        const storedId = map.get('customerId') ?? null;
+        const storedToken = map.get('userToken') ?? null;
+        hydrateAuthStorage(storedToken, storedId);
+
+        const hydrateCachedQuery = (
+          key: string[],
+          raw: string | null | undefined,
+        ) => {
+          if (!raw) return;
+          try {
+            const parsed = JSON.parse(raw);
+            const list = parsed?.products || parsed?.data;
+            if (Array.isArray(list) && list.length > 0 && !queryClient.getQueryData(key)) {
+              // updatedAt: 1 renders cached data immediately while still triggering a background refresh
+              queryClient.setQueryData(key, parsed, { updatedAt: 1 });
+            }
+          } catch {
+            // ignore corrupted cache entries
+          }
+        };
+
+        hydrateCachedQuery(['categories'], map.get(CATEGORIES_CACHE_KEY));
+        hydrateCachedQuery(['offers'], map.get(OFFERS_CACHE_KEY));
+        hydrateCachedQuery(['departments'], map.get(DEPARTMENTS_CACHE_KEY));
+        hydrateCachedQuery(['products'], map.get(PRODUCTS_CACHE_KEY));
+
         if (storedId) {
           setCustomerId(Number(storedId));
           setScreen('home');
         }
-      } catch (e) {
+      } catch {
         // ignore storage errors
+      } finally {
+        if (isMounted) {
+          setIsBootstrapping(false);
+        }
       }
     };
-    initLanguageAndAuth();
 
-    // Pre-hydrate cache & prefetch banner images early
-    categoryService.getCachedCategories().then(cached => {
-      if (cached?.data?.length && !queryClient.getQueryData(['categories'])) {
-        queryClient.setQueryData(['categories'], cached);
-      }
-    });
-    offerService.getCachedOffers().then(cached => {
-      if (cached?.data?.length && !queryClient.getQueryData(['offers'])) {
-        queryClient.setQueryData(['offers'], cached);
-      }
-    });
-    departmentService.getCachedDepartments().then(cached => {
-      if (cached?.data?.length && !queryClient.getQueryData(['departments'])) {
-        queryClient.setQueryData(['departments'], cached);
-      }
-    });
+    bootstrapApp();
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -273,6 +298,14 @@ function AppContent() {
 
     return () => subscription.remove();
   }, [screen]);
+
+  if (isBootstrapping) {
+    return (
+      <View
+        style={[styles.bootstrapContainer, { backgroundColor: colors.background }]}
+      />
+    );
+  }
 
   if (screen === 'splash') {
     return <SplashScreen onGetStarted={() => setScreen('welcome')} />;
@@ -367,8 +400,7 @@ function AppContent() {
       <MainApp
         customerId={customerId}
         onLogout={() => {
-          AsyncStorage.removeItem('customerId');
-          AsyncStorage.removeItem('userToken');
+          clearAuthCredentials().catch(() => {});
           setCustomerId(null);
           queryClient.clear();
           setScreen('welcome');
@@ -416,7 +448,6 @@ function MainApp({ onLogout, customerId }: { onLogout: () => void; customerId: n
   const { t } = useTranslation();
   const colors = useTheme();
   const { mutateAsync: addToCart } = useAddToCart();
-  const { data: allProductsData } = useProducts();
 
   useEffect(() => {
     const handleBackPress = () => {
@@ -656,6 +687,7 @@ function MainApp({ onLogout, customerId }: { onLogout: () => void; customerId: n
       <WishlistScreen
         onBack={() => setSubScreen(null)}
         onShowProductDetail={productId => {
+          const allProductsData: any = queryClient.getQueryData(['products']);
           const products =
             allProductsData?.products || allProductsData?.data || [];
           const matchedProduct = products.find((p: any) => p.id === productId);
@@ -707,13 +739,11 @@ function MainApp({ onLogout, customerId }: { onLogout: () => void; customerId: n
         }}
         onAddToCart={async (productId: number, quantity: number) => {
           if (customerId) {
-            const today = new Date().toISOString().split('T')[0];
             try {
               await addToCart({
                 customerId: String(customerId),
                 productId: productId.toString(),
                 quantity: quantity.toString(),
-                preorderDate: today,
               });
               Toast.show({
                 type: 'success',
@@ -989,6 +1019,9 @@ function TabItem({
 }
 
 const styles = StyleSheet.create({
+  bootstrapContainer: {
+    flex: 1,
+  },
   tabBar: {
     flexDirection: 'row',
     justifyContent: 'space-around',

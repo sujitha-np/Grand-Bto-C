@@ -1,6 +1,6 @@
 import apiClient from './client';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BASE_URL } from '../../constants/api';
+import { getAuthToken } from '../../utils/authStorage';
 
 export interface Promocode {
   id: number;
@@ -17,12 +17,7 @@ export interface Promocode {
 export const promocodeService = {
   getPromocodes: async () => {
     try {
-      const token = await AsyncStorage.getItem('userToken');
-      const { data } = await apiClient.get('/promocodes', {
-        headers: {
-          bearer: token,
-        },
-      });
+      const { data } = await apiClient.get('/promocodes');
 
       if (data?.success === false || data?.error) {
         throw new Error(data?.message || 'Failed to fetch promocodes');
@@ -46,7 +41,7 @@ export const promocodeService = {
     promoCode: string,
     cartId?: string | number,
   ) => {
-    const token = await AsyncStorage.getItem('userToken');
+    const token = await getAuthToken();
     const formData = new FormData();
     formData.append('grand_total', String(grandTotal));
     formData.append('customer_id', customerId);

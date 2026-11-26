@@ -19,6 +19,7 @@ export const PaymentFailedView: React.FC<PaymentFailedViewProps> = ({
   onBackToCheckout,
 }) => {
   const colors = useTheme();
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background, justifyContent: 'center', alignItems: 'center', paddingHorizontal: sw(32) }]}>
@@ -68,7 +69,7 @@ export const PaymentFailedView: React.FC<PaymentFailedViewProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: any) => StyleSheet.create({
   container: {
     flex: 1,
     width: '100%',
@@ -83,16 +84,17 @@ const styles = StyleSheet.create({
   },
   errorCheckmark: {
     fontSize: fs(44),
-    fontWeight: 'bold',
+    fontFamily: colors.fontBold,
   },
   errorTitle: {
     fontSize: fs(24),
-    fontWeight: '700',
+    fontFamily: colors.fontBold,
     marginBottom: sh(12),
     textAlign: 'center',
   },
   errorDescription: {
     fontSize: fs(15),
+    fontFamily: colors.fontRegular,
     textAlign: 'center',
     lineHeight: fs(22),
     marginBottom: sh(32),
@@ -110,11 +112,12 @@ const styles = StyleSheet.create({
   },
   orderIdLabel: {
     fontSize: fs(14),
-    fontWeight: '500',
+    fontFamily: colors.fontMedium,
   },
   orderIdValue: {
     fontSize: fs(16),
-    fontWeight: '700',
+    fontFamily: colors.fontBold,
+    flexShrink: 0,
   },
   failedButton: {
     width: '100%',
@@ -132,7 +135,7 @@ const styles = StyleSheet.create({
   failedButtonText: {
     color: '#FFFFFF',
     fontSize: fs(16),
-    fontWeight: '600',
+    fontFamily: colors.fontSemiBold,
   },
   failedButtonSecondary: {
     width: '100%',
@@ -145,7 +148,7 @@ const styles = StyleSheet.create({
   },
   failedButtonSecondaryText: {
     fontSize: fs(16),
-    fontWeight: '600',
+    fontFamily: colors.fontSemiBold,
   },
 });
 export default PaymentFailedView;

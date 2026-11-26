@@ -1,6 +1,6 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { BASE_URL } from '../../constants/api';
+import { getAuthToken } from '../../utils/authStorage';
 
 export interface CustomerProfile {
   id: number;
@@ -50,7 +50,7 @@ export interface CustomerProfileResponse {
 export const customerService = {
   getProfile: async (customerId: string): Promise<CustomerProfileResponse> => {
     try {
-      const token = await AsyncStorage.getItem('userToken');
+      const token = await getAuthToken();
       console.log('Profile API - Token:', token ? 'Found' : 'NOT FOUND');
       console.log('Profile API - Customer ID:', customerId);
 
@@ -90,7 +90,7 @@ export const customerService = {
     profileData: Partial<CustomerProfile> & { photo?: any },
   ): Promise<CustomerProfileResponse> => {
     try {
-      const token = await AsyncStorage.getItem('userToken');
+      const token = await getAuthToken();
       const url = `${BASE_URL}/api/customer/profile/update`;
 
       console.log('Update Profile API - Token:', token ? 'Found' : 'NOT FOUND');
@@ -180,7 +180,7 @@ export const customerService = {
     password: string,
     passwordConfirmation: string,
   ): Promise<any> => {
-    const token = await AsyncStorage.getItem('userToken');
+    const token = await getAuthToken();
     const url = `${BASE_URL}/api/customer/reset-password`;
 
     const makeRequest = async (useJson: boolean) => {

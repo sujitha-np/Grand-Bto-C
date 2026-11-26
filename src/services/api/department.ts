@@ -2,7 +2,7 @@ import apiClient from './client';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { prefetchDepartmentsImages } from '../../utils/imagePrefetch';
 
-const DEPARTMENTS_CACHE_KEY = '@cache_home_departments';
+export const DEPARTMENTS_CACHE_KEY = '@cache_home_departments';
 
 export interface Department {
   id: number;

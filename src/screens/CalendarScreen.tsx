@@ -15,6 +15,7 @@ import Header from '../components/common/Header';
 import { useCartCheckout, usePreorderLimit, useWorkingTime } from '../hooks/queries';
 import { NonDeliverableProduct } from '../services/api/checkout';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useQueryClient } from '@tanstack/react-query';
 
 interface CalendarScreenProps {
   onBack: () => void;
@@ -147,6 +148,7 @@ const CalendarScreen: React.FC<CalendarScreenProps> = ({
 }) => {
   const colors = useTheme();
   const insets = useSafeAreaInsets();
+  const queryClient = useQueryClient();
   const { mutate: validateCheckout, isPending: validating } = useCartCheckout();
   const { data: preorderLimitData, isLoading: loadingLimit } = usePreorderLimit();
   const { data: workingTimeData, isLoading: loadingWorkingTime } = useWorkingTime();
@@ -569,6 +571,7 @@ const CalendarScreen: React.FC<CalendarScreenProps> = ({
                 suggestion: res.suggestion || '',
               });
             } else {
+              queryClient.invalidateQueries({ queryKey: ['cart'] });
               onCheckout(dateStr);
             }
           },

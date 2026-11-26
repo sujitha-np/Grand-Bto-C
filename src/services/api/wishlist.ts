@@ -1,5 +1,4 @@
 import apiClient from './client';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export interface WishlistItem {
   id: number;
@@ -24,17 +23,11 @@ export interface WishlistItem {
 export const wishlistService = {
   addToWishlist: async (customerId: string, productId: string) => {
     try {
-      const token = await AsyncStorage.getItem('userToken');
       const { data } = await apiClient.post(
         '/customer/wishlist/add',
         {
           customer_id: customerId,
           product_id: productId,
-        },
-        {
-          headers: {
-            bearer: token,
-          },
         },
       );
 
@@ -44,7 +37,9 @@ export const wishlistService = {
 
       return data;
     } catch (error: any) {
-      console.log('Add to wishlist error:', error);
+      if (__DEV__) {
+        console.log('Add to wishlist error:', error?.message || error);
+      }
       if (error.response?.data) {
         throw new Error(
           error.response.data?.message || 'Failed to add to wishlist',
@@ -56,17 +51,11 @@ export const wishlistService = {
 
   removeFromWishlist: async (customerId: string, productId: string) => {
     try {
-      const token = await AsyncStorage.getItem('userToken');
       const { data } = await apiClient.post(
         '/customer/wishlist/remove',
         {
           customer_id: customerId,
           product_id: productId,
-        },
-        {
-          headers: {
-            bearer: token,
-          },
         },
       );
 
@@ -76,7 +65,9 @@ export const wishlistService = {
 
       return data;
     } catch (error: any) {
-      console.log('Remove from wishlist error:', error);
+      if (__DEV__) {
+        console.log('Remove from wishlist error:', error?.message || error);
+      }
       if (error.response?.data) {
         throw new Error(
           error.response.data?.message || 'Failed to remove from wishlist',
@@ -88,14 +79,7 @@ export const wishlistService = {
 
   getWishlist: async (customerId: string) => {
     try {
-      const token = await AsyncStorage.getItem('userToken');
-      const { data } = await apiClient.get(`/customer/wishlist/${customerId}`, {
-        headers: {
-          bearer: token,
-        },
-      });
-
-      console.log('Get wishlist raw response:', JSON.stringify(data, null, 2));
+      const { data } = await apiClient.get(`/customer/wishlist/${customerId}`);
 
       if (data?.success === false || data?.error) {
         throw new Error(data?.message || 'Failed to fetch wishlist');
@@ -103,7 +87,9 @@ export const wishlistService = {
 
       return data;
     } catch (error: any) {
-      console.log('Get wishlist error:', error);
+      if (__DEV__) {
+        console.log('Get wishlist error:', error?.message || error);
+      }
       if (error.response?.data) {
         throw new Error(
           error.response.data?.message || 'Failed to fetch wishlist',

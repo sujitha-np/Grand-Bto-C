@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Image,
   ImageProps,
   ImageSourcePropType,
   ImageStyle,
+  Platform,
   StyleProp,
   StyleSheet,
   View,
@@ -39,7 +40,15 @@ const AppImage: React.FC<AppImageProps> = ({
 }) => {
   const colors = useTheme();
   const [hasError, setHasError] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(showLoader);
+  const fullUrl = directSource ? null : getFullImageUrl(uri);
+
+  useEffect(() => {
+    setHasError(false);
+    if (showLoader) {
+      setIsLoading(true);
+    }
+  }, [fullUrl, showLoader]);
 
   // If a direct source is provided, use it
   if (directSource) {
@@ -53,8 +62,6 @@ const AppImage: React.FC<AppImageProps> = ({
       />
     );
   }
-
-  const fullUrl = getFullImageUrl(uri);
 
   if (!fullUrl || hasError) {
     if (fallbackSource) {
@@ -95,19 +102,24 @@ const AppImage: React.FC<AppImageProps> = ({
         }}
         style={style}
         resizeMode={resizeMode}
+        resizeMethod={Platform.OS === 'android' ? 'resize' : 'auto'}
         fadeDuration={fadeDuration}
         onLoad={e => {
-          setIsLoading(false);
+          if (showLoader) {
+            setIsLoading(false);
+          }
           onLoad?.(e);
         }}
         onError={e => {
-          setIsLoading(false);
+          if (showLoader) {
+            setIsLoading(false);
+          }
           setHasError(true);
           onError?.(e);
         }}
         {...restProps}
       />
-      {isLoading && showLoader && (
+      {showLoader && isLoading && (
         <View style={styles.loaderOverlay} pointerEvents="none">
           <ActivityIndicator size="small" color={colors.primary || '#FF8A00'} />
         </View>

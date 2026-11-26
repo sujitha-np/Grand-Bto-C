@@ -23,6 +23,7 @@ export const OrderSuccessView: React.FC<OrderSuccessViewProps> = ({
 }) => {
   const { t } = useTranslation();
   const colors = useTheme();
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background, justifyContent: 'center', alignItems: 'center', paddingHorizontal: sw(32) }]}>
@@ -81,7 +82,7 @@ export const OrderSuccessView: React.FC<OrderSuccessViewProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: any) => StyleSheet.create({
   container: {
     flex: 1,
     width: '100%',
@@ -96,16 +97,17 @@ const styles = StyleSheet.create({
   },
   successCheckmark: {
     fontSize: fs(44),
-    fontWeight: 'bold',
+    fontFamily: colors.fontBold,
   },
   successTitle: {
     fontSize: fs(24),
-    fontWeight: '700',
+    fontFamily: colors.fontBold,
     marginBottom: sh(12),
     textAlign: 'center',
   },
   successDescription: {
     fontSize: fs(15),
+    fontFamily: colors.fontRegular,
     textAlign: 'center',
     lineHeight: fs(22),
     marginBottom: sh(32),
@@ -123,11 +125,12 @@ const styles = StyleSheet.create({
   },
   orderIdLabel: {
     fontSize: fs(14),
-    fontWeight: '500',
+    fontFamily: colors.fontMedium,
   },
   orderIdValue: {
     fontSize: fs(16),
-    fontWeight: '700',
+    fontFamily: colors.fontBold,
+    flexShrink: 0,
   },
   successButton: {
     width: '100%',
@@ -145,7 +148,7 @@ const styles = StyleSheet.create({
   successButtonText: {
     color: '#FFFFFF',
     fontSize: fs(16),
-    fontWeight: '600',
+    fontFamily: colors.fontSemiBold,
   },
   successButtonSecondary: {
     width: '100%',
@@ -158,7 +161,7 @@ const styles = StyleSheet.create({
   },
   successButtonSecondaryText: {
     fontSize: fs(16),
-    fontWeight: '600',
+    fontFamily: colors.fontSemiBold,
   },
 });
 export default OrderSuccessView;

@@ -21,6 +21,7 @@ import {
   usePromocodes,
 } from '../hooks/queries';
 import { BASE_URL } from '../constants/api';
+import { clearAuthCredentials } from '../utils/authStorage';
 
 interface AccountScreenProps {
   customerId?: string;
@@ -133,8 +134,7 @@ function AccountScreen({
 
   const handleLogout = async () => {
     try {
-      await AsyncStorage.removeItem('customerId');
-      await AsyncStorage.removeItem('userToken');
+      await clearAuthCredentials();
       onLogout();
     } catch (e) {
       console.error('Logout error', e);

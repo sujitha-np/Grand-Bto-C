@@ -1,7 +1,7 @@
 import axios from 'axios';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BASE_URL } from '../../constants/api';
 import apiClient from './client';
+import { getAuthToken } from '../../utils/authStorage';
 
 export interface PreorderLimitResponse {
   success: boolean;
@@ -32,7 +32,7 @@ export interface WorkingTimeResponse {
 export const settingsService = {
   getPreorderLimit: async (): Promise<PreorderLimitResponse> => {
     try {
-      const token = await AsyncStorage.getItem('userToken');
+      const token = await getAuthToken();
       const response = await axios.get<PreorderLimitResponse>(
         `${BASE_URL}/api/settings/preorder-limit`,
         {
@@ -53,7 +53,7 @@ export const settingsService = {
 
   getWorkingTime: async (): Promise<WorkingTimeResponse> => {
     try {
-      const token = await AsyncStorage.getItem('userToken');
+      const token = await getAuthToken();
       const response = await axios.get<WorkingTimeResponse>(
         `${BASE_URL}/api/settings/working-time`,
         {

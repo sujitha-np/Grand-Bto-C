@@ -4,8 +4,34 @@ import { Category } from '../services/api/category';
 import { Offer } from '../services/api/offer';
 import { Department } from '../services/api/department';
 
-// Cache of already prefetched URLs in the current session
+// Cache of already prefetched/queued URLs in the current session
 const prefetchedUrls = new Set<string>();
+const completedDepartmentUrls = new Set<string>();
+const departmentListeners = new Set<() => void>();
+
+const notifyDepartmentImageReady = () => {
+  departmentListeners.forEach(listener => {
+    try {
+      listener();
+    } catch {
+      // ignore
+    }
+  });
+};
+
+export const subscribeDepartmentImageReady = (
+  listener: () => void,
+): (() => void) => {
+  departmentListeners.add(listener);
+  return () => {
+    departmentListeners.delete(listener);
+  };
+};
+
+export const isDepartmentImageReady = (imagePath?: string | null): boolean => {
+  const full = getFullImageUrl(imagePath);
+  return full ? completedDepartmentUrls.has(full) : false;
+};
 
 /**
  * Normalizes an image path to a full URI and ensures exact URL matching
@@ -33,35 +59,34 @@ export const isUrlPrefetched = (url?: string | null): boolean => {
 
 /**
  * Prefetches remote image URLs into native disk/memory cache.
- * Implements smart priority-based batching:
- * - High priority items (default first 8) are prefetched immediately in parallel
- * - Remaining items are scheduled in small background batches (size 3) with micro-delays
- *   to prevent socket starvation and maintain 60fps UI responsiveness.
+ * - High priority items (default first 6) are prefetched immediately in parallel
+ * - Remaining items (capped by maxPrefetch) are fetched in small background batches
+ *   to prevent socket starvation.
  */
 export const prefetchImageUrls = async (
   imageUrls: (string | null | undefined)[],
-  highPriorityCount: number = 8,
+  highPriorityCount: number = 6,
+  maxPrefetch: number = 16,
 ): Promise<void> => {
   if (!imageUrls || imageUrls.length === 0) return;
 
   const validUrls = imageUrls
     .map(url => getFullImageUrl(url))
-    .filter((url): url is string => Boolean(url && !prefetchedUrls.has(url)));
+    .filter((url): url is string => Boolean(url && !prefetchedUrls.has(url)))
+    .slice(0, maxPrefetch);
 
   if (validUrls.length === 0) return;
 
-  // Mark all as queued
+  // Mark selected URLs as queued
   validUrls.forEach(url => prefetchedUrls.add(url));
 
   const highPriority = validUrls.slice(0, highPriorityCount);
   const background = validUrls.slice(highPriorityCount);
 
-  // Fetch high priority images immediately in parallel
   await Promise.allSettled(
     highPriority.map(url => Image.prefetch(url).catch(() => {})),
   );
 
-  // Fetch remaining images in background batches of 3
   if (background.length > 0) {
     const processBackground = async () => {
       const batchSize = 3;
@@ -79,28 +104,28 @@ export const prefetchImageUrls = async (
 };
 
 /**
- * Prefetches product images with high priority for the visible viewport.
+ * Prefetches initial above-the-fold and near-viewport product images.
  */
 export const prefetchProductsImages = (
   products: Array<{ image?: string | null }>,
-  priorityCount: number = 8,
+  priorityCount: number = 6,
 ): void => {
   if (!products || products.length === 0) return;
-  const urls = products.map(p => p?.image).filter(Boolean);
-  prefetchImageUrls(urls, priorityCount).catch(() => {});
+  const urls = products.slice(0, 16).map(p => p?.image).filter(Boolean);
+  prefetchImageUrls(urls, priorityCount, 16).catch(() => {});
 };
 
 /**
- * Prefetches all banner images from category items.
+ * Prefetches banner images from category items.
  */
 export const prefetchCategoriesImages = (categories: Category[]): void => {
   if (!categories || categories.length === 0) return;
   const urls = categories.map(c => c.image).filter(Boolean);
-  prefetchImageUrls(urls, 6).catch(() => {});
+  prefetchImageUrls(urls, 4, 10).catch(() => {});
 };
 
 /**
- * Prefetches all banner images from offer items.
+ * Prefetches banner images from offer items.
  */
 export const prefetchOffersImages = (offers: Offer[]): void => {
   if (!offers || offers.length === 0) return;
@@ -109,13 +134,13 @@ export const prefetchOffersImages = (offers: Offer[]): void => {
     if (o.image_en) urls.push(o.image_en);
     if (o.image_ar) urls.push(o.image_ar);
   });
-  prefetchImageUrls(urls, 4).catch(() => {});
+  prefetchImageUrls(urls, 4, 10).catch(() => {});
 };
 
 /**
- * Prefetches all department images.
+ * Prefetches all department images sequentially in the background.
  * Department images can be very large raw camera uploads (20MB+), so they are fetched
- * sequentially in the background to avoid monopolizing network bandwidth for products.
+ * sequentially after lighter API/product requests to avoid monopolizing bandwidth.
  */
 export const prefetchDepartmentsImages = (departments: Department[]): void => {
   if (!departments || departments.length === 0) return;
@@ -128,15 +153,17 @@ export const prefetchDepartmentsImages = (departments: Department[]): void => {
   validUrls.forEach(url => prefetchedUrls.add(url));
 
   const processDepartmentsSequentially = async () => {
-    // Delay slightly so lighter product and category images complete first
-    await new Promise<void>(resolve => setTimeout(() => resolve(), 400));
+    // Yield so lighter product, category, and API requests finish first
+    await new Promise<void>(resolve => setTimeout(() => resolve(), 500));
     for (const url of validUrls) {
       try {
         await Image.prefetch(url);
-      } catch (e) {
-        // ignore
+      } catch {
+        // Still allow rendering fallback if prefetch rejects
       }
-      await new Promise<void>(resolve => setTimeout(() => resolve(), 200));
+      completedDepartmentUrls.add(url);
+      notifyDepartmentImageReady();
+      await new Promise<void>(resolve => setTimeout(() => resolve(), 100));
     }
   };
 

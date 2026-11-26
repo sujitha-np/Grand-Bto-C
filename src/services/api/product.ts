@@ -2,6 +2,9 @@ import apiClient from './client';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BASE_URL } from '../../constants/api';
 import { prefetchProductsImages } from '../../utils/imagePrefetch';
+import { getAuthToken } from '../../utils/authStorage';
+
+export const PRODUCTS_CACHE_KEY = '@cache_home_products';
 
 export interface Product {
   id: number;
@@ -39,6 +42,11 @@ export interface Product {
   product_status?: number;
   preparation_time_minutes?: number;
   preparation_time_formatted?: string;
+  ingredients?: string | null;
+  allergens?: string | null;
+  calories?: string | null;
+  nutritional_info?: string | null;
+  portion_grammage?: string | null;
   offer?: {
     id: number;
     offer_id: number;
@@ -119,22 +127,37 @@ export const productService = {
   getProducts: async () => {
     try {
       const { data } = await apiClient.post('/products');
-      console.log('Raw products API response:', data);
 
       if (data?.success === false || data?.error) {
-        console.log('API returned success:false or error:', data);
         throw new Error('Failed to fetch products');
       }
 
-      if (data?.data && Array.isArray(data.data)) {
-        prefetchProductsImages(data.data);
+      const productList = data?.products || data?.data;
+      if (Array.isArray(productList)) {
+        AsyncStorage.setItem(PRODUCTS_CACHE_KEY, JSON.stringify(data)).catch(
+          () => {},
+        );
+        prefetchProductsImages(productList);
       }
 
       return data;
     } catch (error: any) {
-      console.log('Products API error:', error);
+      if (__DEV__) {
+        console.log('Products API error:', error?.message || error);
+      }
+      try {
+        const cached = await AsyncStorage.getItem(PRODUCTS_CACHE_KEY);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          const list = parsed?.products || parsed?.data;
+          if (Array.isArray(list) && list.length > 0) {
+            return parsed;
+          }
+        }
+      } catch {
+        // ignore cache parse errors
+      }
       if (error.response?.data) {
-        console.log('Error response data:', error.response.data);
         throw new Error(
           error.response.data?.message || 'Failed to fetch products',
         );
@@ -142,30 +165,38 @@ export const productService = {
       throw error;
     }
   },
+  getCachedProducts: async () => {
+    try {
+      const cached = await AsyncStorage.getItem(PRODUCTS_CACHE_KEY);
+      if (cached) {
+        return JSON.parse(cached);
+      }
+    } catch {
+      // ignore
+    }
+    return null;
+  },
   getProductsByDepartment: async (departmentId: number) => {
     try {
       const { data } = await apiClient.post(
         `/products/department/${departmentId}`,
       );
-      console.log(
-        `Raw productsbyDepartment API response for ${departmentId}:`,
-        data,
-      );
 
       if (data?.success === false || data?.error) {
-        console.log('API returned success:false or error:', data);
         throw new Error('Failed to fetch products by department');
       }
 
-      if (data?.data && Array.isArray(data.data)) {
-        prefetchProductsImages(data.data);
+      const productList = data?.products || data?.data;
+      if (Array.isArray(productList)) {
+        prefetchProductsImages(productList);
       }
 
       return data;
     } catch (error: any) {
-      console.log('ProductsByDepartment API error:', error);
+      if (__DEV__) {
+        console.log('ProductsByDepartment API error:', error?.message || error);
+      }
       if (error.response?.data) {
-        console.log('Error response data:', error.response.data);
         throw new Error(
           error.response.data?.message ||
             'Failed to fetch products by department',
@@ -179,25 +210,22 @@ export const productService = {
       const { data } = await apiClient.post(
         `/products/category/${categoryId}`,
       );
-      console.log(
-        `Raw productsByCategory API response for ${categoryId}:`,
-        data,
-      );
 
       if (data?.success === false || data?.error) {
-        console.log('API returned success:false or error:', data);
         throw new Error('Failed to fetch products by category');
       }
 
-      if (data?.data && Array.isArray(data.data)) {
-        prefetchProductsImages(data.data);
+      const productList = data?.products || data?.data;
+      if (Array.isArray(productList)) {
+        prefetchProductsImages(productList);
       }
 
       return data;
     } catch (error: any) {
-      console.log('ProductsByCategory API error:', error);
+      if (__DEV__) {
+        console.log('ProductsByCategory API error:', error?.message || error);
+      }
       if (error.response?.data) {
-        console.log('Error response data:', error.response.data);
         throw new Error(
           error.response.data?.message ||
             'Failed to fetch products by category',
@@ -208,12 +236,9 @@ export const productService = {
   },
   searchProducts: async (searchTerm: string) => {
     try {
-      const token = await AsyncStorage.getItem('userToken');
+      const token = await getAuthToken();
       const formData = new FormData();
       formData.append('search_term', searchTerm);
-
-      console.log('Search API - Token:', token ? 'Found' : 'NOT FOUND');
-      console.log('Search API - search_term:', searchTerm);
 
       const response = await fetch(`${BASE_URL}/api/customer/products/search`, {
         method: 'POST',
@@ -227,10 +252,8 @@ export const productService = {
       });
 
       const data = await response.json();
-      console.log('Raw search products API response:', data);
 
       if (!response.ok || data?.success === false || data?.error) {
-        console.log('API returned success:false or error:', data);
         throw new Error('Failed to search products');
       }
 
@@ -240,7 +263,9 @@ export const productService = {
 
       return data;
     } catch (error: any) {
-      console.log('Search products API error:', error);
+      if (__DEV__) {
+        console.log('Search products API error:', error?.message || error);
+      }
       throw error;
     }
   },

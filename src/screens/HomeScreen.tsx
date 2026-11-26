@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
+  FlatList,
   Image,
   ImageBackground,
-  ScrollView,
+  Platform,
   StatusBar,
   StyleSheet,
   Text,
@@ -30,16 +31,22 @@ import {
   useOffers,
   useNotifications,
   useCart,
+  useWishlist,
+  useAddToWishlist,
+  useRemoveFromWishlist,
 } from '../hooks/queries';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import Toast from 'react-native-toast-message';
 import { useQueryClient } from '@tanstack/react-query';
-import { getReadNotificationIds, markNotificationsAsRead } from '../utils/notifications';
+import {
+  getReadNotificationIds,
+  markNotificationsAsRead,
+} from '../utils/notifications';
 import PromoBannersSection from '../components/home/PromoBannersSection';
 import CategoriesSection from '../components/home/CategoriesSection';
-import ProductsSection from '../components/home/ProductsSection';
+import { ProductCard, ProductsListState } from '../components/home/ProductsSection';
 import CategoriesCarousel from '../components/home/CategoriesCarousel';
 import { prefetchProductsImages } from '../utils/imagePrefetch';
+import { getCachedCustomerId } from '../utils/authStorage';
 
 interface HomeScreenProps {
   customerId?: string | number;
@@ -64,7 +71,7 @@ function HomeScreen({
 }: HomeScreenProps) {
   const insets = useSafeAreaInsets();
   const { t, i18n } = useTranslation();
-  const isArabic = i18n.language?.startsWith('ar');
+  const isArabic = Boolean(i18n.language?.startsWith('ar'));
   const colors = useTheme();
   const queryClient = useQueryClient();
   const [searchText, setSearchText] = useState('');
@@ -78,8 +85,10 @@ function HomeScreen({
   const [showAddressModal, setShowAddressModal] = useState(false);
   const [readNotificationIds, setReadNotificationIds] = useState<number[]>([]);
   const { mutateAsync: addToCart } = useAddToCart();
+  const { mutateAsync: addToWishlist } = useAddToWishlist();
+  const { mutateAsync: removeFromWishlist } = useRemoveFromWishlist();
 
-  const scrollViewRef = React.useRef<ScrollView>(null);
+  const flatListRef = React.useRef<FlatList<Product>>(null);
   const [productsSectionY, setProductsSectionY] = useState(0);
 
   // Fetch default address
@@ -97,30 +106,18 @@ function HomeScreen({
     if (propCustomerId) {
       setCustomerId(String(propCustomerId));
     } else if (!customerId) {
-      const loadCustomerId = async () => {
-        try {
-          const storedCustomerId = await AsyncStorage.getItem('customerId');
-          if (storedCustomerId) {
-            setCustomerId(storedCustomerId);
-          }
-        } catch (error) {
-          console.error('Error loading customerId:', error);
+      getCachedCustomerId().then(storedCustomerId => {
+        if (storedCustomerId) {
+          setCustomerId(storedCustomerId);
         }
-      };
-
-      loadCustomerId();
+      });
     }
   }, [propCustomerId, customerId]);
 
-  const {
-    data: departmentsData,
-    refetch: refetchDepartments,
-  } = useDepartments();
+  const { data: departmentsData, refetch: refetchDepartments } =
+    useDepartments();
   const { data: categoriesData, refetch: refetchCategories } = useCategories();
-  const {
-    data: offersData,
-    refetch: refetchOffers,
-  } = useOffers();
+  const { data: offersData, refetch: refetchOffers } = useOffers();
   const {
     data: allProductsData,
     refetch: refetchProducts,
@@ -136,27 +133,59 @@ function HomeScreen({
     refetch: refetchSearchProducts,
     isFetching: isFetchingSearchProducts,
   } = useSearchProducts(searchText);
-  const {
-    data: notificationsData,
-    refetch: refetchNotifications,
-  } = useNotifications(customerId);
+  const { data: notificationsData, refetch: refetchNotifications } =
+    useNotifications(customerId);
 
-  const today = new Date().toISOString().split('T')[0];
   const { data: cartResponse, refetch: refetchCart } = useCart(
     customerId,
-    today,
+  );
+  const { data: wishlistData } = useWishlist(customerId);
+
+  const cartItems: any[] = useMemo(() => {
+    const cartData = (cartResponse?.data as any)?.cart;
+    if (cartData?.items && Array.isArray(cartData.items)) {
+      return cartData.items;
+    }
+    if (Array.isArray(cartResponse?.data)) {
+      return cartResponse.data;
+    }
+    return [];
+  }, [cartResponse]);
+
+  const cartProductIds = useMemo(
+    () => new Set(cartItems.map((item: any) => String(item.product_id))),
+    [cartItems],
   );
 
-  const cartProductCount = React.useMemo(() => {
-    if (!cartResponse) return 0;
+  const wishlistItems = useMemo(() => {
+    if (!wishlistData) return [];
+    if (Array.isArray(wishlistData.data)) {
+      return wishlistData.data;
+    }
+    if (wishlistData.data?.items && Array.isArray(wishlistData.data.items)) {
+      return wishlistData.data.items;
+    }
+    return [];
+  }, [wishlistData]);
+
+  const wishlistProductIds = useMemo(
+    () => new Set<number>(wishlistItems.map((item: any) => item.product_id)),
+    [wishlistItems],
+  );
+
+  const cartProductCount = useMemo(() => {
+    if (!cartResponse || (cartResponse as any).success === false) return 0;
     const directCount =
       (cartResponse?.data as any)?.total_product_count ??
       (cartResponse?.data as any)?.cart?.total_product_count ??
       (cartResponse as any)?.total_product_count;
-    if (directCount !== undefined && directCount !== null && directCount !== '') {
+    if (
+      directCount !== undefined &&
+      directCount !== null &&
+      directCount !== ''
+    ) {
       return Number(directCount);
     }
-    const cartItems = (cartResponse?.data as any)?.cart?.items;
     if (Array.isArray(cartItems)) {
       return cartItems.reduce(
         (acc: number, item: any) => acc + (parseInt(item.quantity, 10) || 1),
@@ -164,12 +193,18 @@ function HomeScreen({
       );
     }
     return 0;
-  }, [cartResponse]);
+  }, [cartResponse, cartItems]);
 
-  const departments = departmentsData?.data || [];
+  const departments = useMemo(
+    () => departmentsData?.data || [],
+    [departmentsData],
+  );
   const categories = categoriesData?.data || [];
   const offers = offersData?.data || [];
-  const allNotifications = notificationsData?.data?.notifications || [];
+  const allNotifications = useMemo(
+    () => notificationsData?.data?.notifications || [],
+    [notificationsData],
+  );
 
   useEffect(() => {
     const loadReadIds = async () => {
@@ -182,12 +217,14 @@ function HomeScreen({
   const unreadNotificationCount =
     allNotifications.length > 0
       ? allNotifications.filter(
-          n => !n.is_read && !readNotificationIds.map(Number).includes(Number(n.id)),
+          n =>
+            !n.is_read &&
+            !readNotificationIds.map(Number).includes(Number(n.id)),
         ).length
       : notificationsData?.data?.unread_count || 0;
 
   // Determine which products to show based on search state
-  const products = React.useMemo(() => {
+  const products: Product[] = useMemo(() => {
     if (searchText.trim().length >= 2) {
       return searchProductsData?.data || [];
     }
@@ -212,48 +249,52 @@ function HomeScreen({
 
   useEffect(() => {
     if (products && products.length > 0) {
-      prefetchProductsImages(products, 8);
+      prefetchProductsImages(products, 6);
     }
   }, [products]);
 
-  const styles = React.useMemo(
+  const styles = useMemo(
     () => createStyles(colors, insets),
     [colors, insets],
   );
 
-  const handlePromoPress = (offer: any, index: number) => {
-    console.log('Promo pressed:', offer, index);
-    const offerName = isArabic
-      ? offer.name_ar || offer.name_en
-      : offer.name_en || offer.name_ar;
-    if (onShowOfferedProducts && offer.id && offerName) {
-      onShowOfferedProducts(offer.id, offerName);
-    }
-  };
-
-  const handleCategoryBannerPress = (category: Category) => {
-    console.log('Category banner pressed:', category);
-    const categoryName = isArabic
-      ? category.name_ar || category.name_en
-      : category.name_en || category.name_ar;
-    if (onShowCategoryProducts && category.id && categoryName) {
-      onShowCategoryProducts(category.id, categoryName);
-    }
-  };
-
-  const handleCategoryPress = (index: number) => {
-    const dept = departments[index];
-    if (dept) {
-      if (selectedDepartmentId === dept.id) {
-        // Deselect if already selected
-        setSelectedDepartmentId(undefined);
-      } else {
-        setSelectedDepartmentId(dept.id);
+  const handlePromoPress = useCallback(
+    (offer: any) => {
+      const offerName = isArabic
+        ? offer.name_ar || offer.name_en
+        : offer.name_en || offer.name_ar;
+      if (onShowOfferedProducts && offer.id && offerName) {
+        onShowOfferedProducts(offer.id, offerName);
       }
-    }
-  };
+    },
+    [isArabic, onShowOfferedProducts],
+  );
 
-  const handleNotificationPress = async () => {
+  const handleCategoryBannerPress = useCallback(
+    (category: Category) => {
+      const categoryName = isArabic
+        ? category.name_ar || category.name_en
+        : category.name_en || category.name_ar;
+      if (onShowCategoryProducts && category.id && categoryName) {
+        onShowCategoryProducts(category.id, categoryName);
+      }
+    },
+    [isArabic, onShowCategoryProducts],
+  );
+
+  const handleCategoryPress = useCallback(
+    (index: number) => {
+      const dept = departments[index];
+      if (dept) {
+        setSelectedDepartmentId(prev =>
+          prev === dept.id ? undefined : dept.id,
+        );
+      }
+    },
+    [departments],
+  );
+
+  const handleNotificationPress = useCallback(async () => {
     if (allNotifications.length > 0) {
       const ids = allNotifications.map(n => n.id);
       const updated = await markNotificationsAsRead(ids);
@@ -278,16 +319,65 @@ function HomeScreen({
     }
 
     onShowNotification?.();
-  };
+  }, [allNotifications, customerId, queryClient, onShowNotification]);
 
-  const handleProductPress = (product: Product) => {
-    console.log('Product pressed:', product);
-    if (onShowProductDetail) {
-      onShowProductDetail(product);
-    }
-  };
+  const handleProductPress = useCallback(
+    (product: Product) => {
+      onShowProductDetail?.(product);
+    },
+    [onShowProductDetail],
+  );
 
-  const onRefresh = async () => {
+  const handleAddPress = useCallback(
+    async (product: Product) => {
+      const activeCustomerId = customerId || (await getCachedCustomerId());
+      if (activeCustomerId) {
+        try {
+          await addToCart({
+            customerId: activeCustomerId,
+            productId: product.id.toString(),
+            quantity: '1',
+          });
+        } catch (err: any) {
+          Toast.show({
+            type: 'error',
+            text1: 'Add to cart failed',
+            text2: err?.message || 'Unknown error',
+            visibilityTime: 5000,
+          });
+        }
+      }
+    },
+    [customerId, addToCart],
+  );
+
+  const handleWishlistToggle = useCallback(
+    async (productId: number) => {
+      if (!customerId) {
+        return;
+      }
+
+      const isInWishlist = wishlistProductIds.has(productId);
+      try {
+        if (isInWishlist) {
+          await removeFromWishlist({
+            customerId,
+            productId: productId.toString(),
+          });
+        } else {
+          await addToWishlist({
+            customerId,
+            productId: productId.toString(),
+          });
+        }
+      } catch {
+        // Error toast is handled by the mutation hooks
+      }
+    },
+    [customerId, wishlistProductIds, removeFromWishlist, addToWishlist],
+  );
+
+  const onRefresh = useCallback(async () => {
     setRefreshing(true);
     await Promise.all([
       refetchDepartments(),
@@ -297,20 +387,258 @@ function HomeScreen({
       refetchNotifications(),
       refetchCart(),
       selectedDepartmentId ? refetchDeptProducts() : Promise.resolve(),
-      searchText.trim().length >= 2 ? refetchSearchProducts() : Promise.resolve(),
+      searchText.trim().length >= 2
+        ? refetchSearchProducts()
+        : Promise.resolve(),
     ]);
     setRefreshing(false);
-  };
+  }, [
+    refetchDepartments,
+    refetchCategories,
+    refetchOffers,
+    refetchProducts,
+    refetchNotifications,
+    refetchCart,
+    selectedDepartmentId,
+    refetchDeptProducts,
+    searchText,
+    refetchSearchProducts,
+  ]);
+
+  const unavailableLabel = t('common.unavailable');
+  const viewInCartLabel = t('home.viewInCart');
+
+  const renderProductItem = useCallback(
+    ({ item }: { item: Product }) => (
+      <ProductCard
+        product={item}
+        isInWishlist={wishlistProductIds.has(item.id)}
+        inCart={cartProductIds.has(String(item.id))}
+        isArabic={isArabic}
+        unavailableLabel={unavailableLabel}
+        viewInCartLabel={viewInCartLabel}
+        onProductPress={handleProductPress}
+        onAddPress={handleAddPress}
+        onShowCart={onShowCart}
+        onWishlistToggle={handleWishlistToggle}
+      />
+    ),
+    [
+      wishlistProductIds,
+      cartProductIds,
+      isArabic,
+      unavailableLabel,
+      viewInCartLabel,
+      handleProductPress,
+      handleAddPress,
+      onShowCart,
+      handleWishlistToggle,
+    ],
+  );
+
+  const keyExtractor = useCallback((item: Product) => String(item.id), []);
+
+  // Pass as a JSX element (not an inline arrow function) so search TextInput keeps focus across renders
+  const listHeader = (
+    <View
+      onLayout={event => {
+        const { height } = event.nativeEvent.layout;
+        if (height > 0 && height !== productsSectionY) {
+          setProductsSectionY(height);
+        }
+      }}
+      style={styles.headerWrapper}
+    >
+      {/* Orange Header Area */}
+      <ImageBackground
+        source={Images.homescreenBg}
+        style={styles.headerArea}
+        imageStyle={{
+          borderBottomLeftRadius: sw(24),
+          borderBottomRightRadius: sw(24),
+        }}
+      >
+        {/* Top Bar */}
+        <View style={styles.topBar}>
+          <TouchableOpacity
+            style={styles.locationChip}
+            activeOpacity={0.7}
+            onPress={() => setShowAddressModal(true)}
+          >
+            <View style={styles.locationIconCircle}>
+              <Image
+                source={Images.location}
+                style={styles.locationIcon}
+                resizeMode="contain"
+              />
+            </View>
+            <Text style={styles.locationText}>{locationLabel}</Text>
+            <Image
+              source={Images.arrowRight}
+              style={styles.arrowIcon}
+              resizeMode="contain"
+            />
+          </TouchableOpacity>
+
+          <View style={styles.headerIcons}>
+            <TouchableOpacity
+              style={styles.iconBtn}
+              activeOpacity={0.7}
+              onPress={onShowWishlist}
+            >
+              <Image
+                source={Images.heart}
+                style={styles.headerIcon}
+                resizeMode="contain"
+              />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.iconBtn}
+              activeOpacity={0.7}
+              onPress={handleNotificationPress}
+            >
+              <Image
+                source={Images.notification}
+                style={styles.headerIcon}
+                resizeMode="contain"
+              />
+              {unreadNotificationCount > 0 ? (
+                <View style={styles.notificationBadge}>
+                  <Text style={styles.notificationBadgeText}>
+                    {unreadNotificationCount > 99
+                      ? '99+'
+                      : unreadNotificationCount}
+                  </Text>
+                </View>
+              ) : null}
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.iconBtn}
+              activeOpacity={0.7}
+              onPress={onShowCart}
+            >
+              <Image
+                source={Images.bag}
+                style={styles.headerIcon}
+                resizeMode="contain"
+              />
+              {cartProductCount > 0 ? (
+                <View style={styles.notificationBadge}>
+                  <Text style={styles.notificationBadgeText}>
+                    {cartProductCount > 99 ? '99+' : cartProductCount}
+                  </Text>
+                </View>
+              ) : null}
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* Title */}
+        <Text style={styles.headerTitle}>{t('home.mealTitle')}</Text>
+
+        {/* Search Bar */}
+        <View style={styles.searchBar}>
+          <TouchableOpacity
+            onPress={() => {
+              if (searchText.trim().length >= 2 && productsSectionY > 0) {
+                flatListRef.current?.scrollToOffset({
+                  offset: productsSectionY,
+                  animated: true,
+                });
+              }
+            }}
+            activeOpacity={0.7}
+          >
+            <Image
+              source={Images.search}
+              style={styles.searchIconImage}
+              resizeMode="contain"
+            />
+          </TouchableOpacity>
+          <TextInput
+            style={styles.searchInput}
+            placeholder={t('home.searchPlaceholder')}
+            placeholderTextColor={colors.textPlaceholder}
+            value={searchText}
+            returnKeyType="search"
+            onChangeText={text => {
+              setSearchText(text);
+              // Clear department selection when searching
+              if (text.trim() !== '' && selectedDepartmentId) {
+                setSelectedDepartmentId(undefined);
+              }
+            }}
+            onSubmitEditing={() => {
+              if (searchText.trim().length >= 2 && productsSectionY > 0) {
+                flatListRef.current?.scrollToOffset({
+                  offset: productsSectionY,
+                  animated: true,
+                });
+              }
+            }}
+          />
+          {searchText.length > 0 && (
+            <TouchableOpacity
+              onPress={() => {
+                setSearchText('');
+              }}
+              style={styles.clearSearchButton}
+              activeOpacity={0.7}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+              accessibilityLabel="Clear search"
+              accessibilityRole="button"
+            >
+              <Image
+                source={Images.clear}
+                style={styles.clearIconImage}
+                resizeMode="contain"
+              />
+            </TouchableOpacity>
+          )}
+        </View>
+      </ImageBackground>
+
+      {/* Categories Carousel */}
+      <View style={styles.categoriesSection}>
+        <Text style={styles.sectionTitle}>{t('home.preBook')}</Text>
+        <CategoriesCarousel
+          categories={categories}
+          onCategoryPress={handleCategoryBannerPress}
+        />
+      </View>
+
+      {/* Promo Banners */}
+      <PromoBannersSection offers={offers} onPromoPress={handlePromoPress} />
+
+      {/* Categories Section */}
+      <CategoriesSection
+        departments={departments}
+        onCategoryPress={handleCategoryPress}
+        selectedDepartmentId={selectedDepartmentId}
+      />
+    </View>
+  );
 
   return (
     <View style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor="#FF8A00" />
 
-      <ScrollView
-        ref={scrollViewRef}
+      <FlatList
+        ref={flatListRef}
+        data={isProductsLoading ? [] : products}
+        renderItem={renderProductItem}
+        keyExtractor={keyExtractor}
+        numColumns={2}
+        columnWrapperStyle={styles.columnWrapper}
+        ListHeaderComponent={listHeader}
+        ListEmptyComponent={<ProductsListState isLoading={isProductsLoading} />}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.scrollContent}
+        initialNumToRender={6}
+        maxToRenderPerBatch={6}
+        windowSize={5}
+        removeClippedSubviews={Platform.OS === 'android'}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -319,214 +647,7 @@ function HomeScreen({
             tintColor="#FF8A00"
           />
         }
-      >
-        {/* Orange Header Area */}
-        <ImageBackground
-          source={Images.homescreenBg}
-          style={styles.headerArea}
-          imageStyle={{
-            borderBottomLeftRadius: sw(24),
-            borderBottomRightRadius: sw(24),
-          }}
-        >
-          {/* Top Bar */}
-          <View style={styles.topBar}>
-            <TouchableOpacity
-              style={styles.locationChip}
-              activeOpacity={0.7}
-              onPress={() => setShowAddressModal(true)}
-            >
-              <View style={styles.locationIconCircle}>
-                <Image
-                  source={Images.location}
-                  style={styles.locationIcon}
-                  resizeMode="contain"
-                />
-              </View>
-              <Text style={styles.locationText}>{locationLabel}</Text>
-              <Image
-                source={Images.arrowRight}
-                style={styles.arrowIcon}
-                resizeMode="contain"
-              />
-            </TouchableOpacity>
-
-            <View style={styles.headerIcons}>
-              <TouchableOpacity
-                style={styles.iconBtn}
-                activeOpacity={0.7}
-                onPress={onShowWishlist}
-              >
-                <Image
-                  source={Images.heart}
-                  style={styles.headerIcon}
-                  resizeMode="contain"
-                />
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.iconBtn}
-                activeOpacity={0.7}
-                onPress={handleNotificationPress}
-              >
-                <Image
-                  source={Images.notification}
-                  style={styles.headerIcon}
-                  resizeMode="contain"
-                />
-                {unreadNotificationCount > 0 ? (
-                  <View style={styles.notificationBadge}>
-                    <Text style={styles.notificationBadgeText}>
-                      {unreadNotificationCount > 99
-                        ? '99+'
-                        : unreadNotificationCount}
-                    </Text>
-                  </View>
-                ) : null}
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.iconBtn}
-                activeOpacity={0.7}
-                onPress={onShowCart}
-              >
-                <Image
-                  source={Images.bag}
-                  style={styles.headerIcon}
-                  resizeMode="contain"
-                />
-                {cartProductCount > 0 ? (
-                  <View style={styles.notificationBadge}>
-                    <Text style={styles.notificationBadgeText}>
-                      {cartProductCount > 99 ? '99+' : cartProductCount}
-                    </Text>
-                  </View>
-                ) : null}
-              </TouchableOpacity>
-            </View>
-          </View>
-
-          {/* Title */}
-          <Text style={styles.headerTitle}>{t('home.mealTitle')}</Text>
-
-          {/* Search Bar */}
-          <View style={styles.searchBar}>
-            <TouchableOpacity
-              onPress={() => {
-                if (searchText.trim().length >= 2 && productsSectionY > 0) {
-                  scrollViewRef.current?.scrollTo({
-                    y: productsSectionY,
-                    animated: true,
-                  });
-                }
-              }}
-              activeOpacity={0.7}
-            >
-              <Image
-                source={Images.search}
-                style={styles.searchIconImage}
-                resizeMode="contain"
-              />
-            </TouchableOpacity>
-            <TextInput
-              style={styles.searchInput}
-              placeholder={t('home.searchPlaceholder')}
-              placeholderTextColor={colors.textPlaceholder}
-              value={searchText}
-              returnKeyType="search"
-              onChangeText={text => {
-                setSearchText(text);
-                // Clear department selection when searching
-                if (text.trim() !== '' && selectedDepartmentId) {
-                  setSelectedDepartmentId(undefined);
-                }
-              }}
-              onSubmitEditing={() => {
-                if (searchText.trim().length >= 2 && productsSectionY > 0) {
-                  scrollViewRef.current?.scrollTo({
-                    y: productsSectionY,
-                    animated: true,
-                  });
-                }
-              }}
-            />
-            {searchText.length > 0 && (
-              <TouchableOpacity
-                onPress={() => {
-                  setSearchText('');
-                }}
-                style={styles.clearSearchButton}
-                activeOpacity={0.7}
-                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-                accessibilityLabel="Clear search"
-                accessibilityRole="button"
-              >
-                <Image
-                  source={Images.clear}
-                  style={styles.clearIconImage}
-                  resizeMode="contain"
-                />
-              </TouchableOpacity>
-            )}
-          </View>
-        </ImageBackground>
-
-        {/* Categories Carousel */}
-        <View style={styles.categoriesSection}>
-          <Text style={styles.sectionTitle}>{t('home.preBook')}</Text>
-          <CategoriesCarousel
-            categories={categories}
-            onCategoryPress={handleCategoryBannerPress}
-          />
-        </View>
-
-        {/* Promo Banners */}
-        <PromoBannersSection offers={offers} onPromoPress={handlePromoPress} />
-
-        {/* Categories Section */}
-        <CategoriesSection
-          departments={departments}
-          onCategoryPress={handleCategoryPress}
-          selectedDepartmentId={selectedDepartmentId}
-        />
-
-        {/* Products Section */}
-        <View
-          onLayout={event => {
-            const { y } = event.nativeEvent.layout;
-            setProductsSectionY(y);
-          }}
-        >
-          <ProductsSection
-            products={products}
-            isLoading={isProductsLoading}
-            onProductPress={handleProductPress}
-            onShowCart={onShowCart}
-            onAddPress={async product => {
-              const customerId = await AsyncStorage.getItem('customerId');
-              const token = await AsyncStorage.getItem('userToken');
-              console.log('Customer ID:', customerId);
-              console.log('Token:', token);
-              if (customerId) {
-                const today = new Date().toISOString().split('T')[0];
-                try {
-                  await addToCart({
-                    customerId,
-                    productId: product.id.toString(),
-                    quantity: '1',
-                    preorderDate: today,
-                  });
-                } catch (err: any) {
-                  Toast.show({
-                    type: 'error',
-                    text1: 'Add to cart failed',
-                    text2: err?.message || 'Unknown error',
-                    visibilityTime: 5000,
-                  });
-                }
-              }
-            }}
-          />
-        </View>
-      </ScrollView>
+      />
 
       {/* Address Details Modal */}
       <Modal
@@ -597,6 +718,13 @@ const createStyles = (colors: any, insets: any) =>
     },
     scrollContent: {
       paddingBottom: insets.bottom + sh(20),
+    },
+    headerWrapper: {
+      marginBottom: sh(20),
+    },
+    columnWrapper: {
+      paddingHorizontal: sw(20),
+      justifyContent: 'space-between',
     },
     headerArea: {
       paddingHorizontal: sw(20),

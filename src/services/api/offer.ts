@@ -2,7 +2,7 @@ import apiClient from './client';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { prefetchOffersImages, prefetchProductsImages } from '../../utils/imagePrefetch';
 
-const OFFERS_CACHE_KEY = '@cache_home_offers';
+export const OFFERS_CACHE_KEY = '@cache_home_offers';
 
 export interface OfferProduct {
   id: number;
@@ -57,15 +57,8 @@ export interface Offer {
 export const offerService = {
   getOffers: async () => {
     try {
-      // Get token manually
-      const token = await AsyncStorage.getItem('userToken');
-
-      // Use 'bearer' header instead of 'Authorization'
-      const { data } = await apiClient.post('/products/offers', {}, {
-        headers: {
-          bearer: token,
-        },
-      });
+      // Auth headers are attached automatically by apiClient interceptor
+      const { data } = await apiClient.post('/products/offers', {});
 
       if (data?.success === false || data?.error) {
         throw new Error('Failed to fetch offers');
@@ -115,12 +108,7 @@ export const offerService = {
 
   getOfferedProducts: async (offerId: number) => {
     try {
-      const token = await AsyncStorage.getItem('userToken');
-      const { data } = await apiClient.get(`/products/offer/${offerId}`, {
-        headers: {
-          bearer: token,
-        },
-      });
+      const { data } = await apiClient.get(`/products/offer/${offerId}`);
 
       if (data?.success === false || data?.error) {
         throw new Error('Failed to fetch offered products');

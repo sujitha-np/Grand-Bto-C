@@ -64,6 +64,7 @@ const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
 }) => {
   const { t, i18n } = useTranslation();
   const colors = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
 
@@ -96,7 +97,6 @@ const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
 
   const { data: cartResponse, isLoading: loadingCart } = useCart(
     customerId,
-    preorderDate,
   );
 
   const deliveryDate = preorderDate ? preorderDate.split(' ')[0] : '';
@@ -833,7 +833,7 @@ const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
               <Text
                 style={[
                   styles.addressText,
-                  { color: colors.text, fontWeight: '500' },
+                  { color: colors.text, fontFamily: colors.fontMedium },
                 ]}
               >
                 {selectedAddress.name}
@@ -1183,7 +1183,7 @@ const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (colors: any) => StyleSheet.create({
   container: {
     flex: 1,
   },
@@ -1210,7 +1210,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: fs(18),
-    fontWeight: '600',
+    fontFamily: colors.fontSemiBold,
     marginBottom: sh(16),
   },
   addressContainer: {
@@ -1218,14 +1218,16 @@ const styles = StyleSheet.create({
   },
   addressName: {
     fontSize: fs(16),
-    fontWeight: '600',
+    fontFamily: colors.fontSemiBold,
   },
   addressText: {
     fontSize: fs(14),
     lineHeight: fs(20),
+    fontFamily: colors.fontRegular,
   },
   addressPhone: {
     fontSize: fs(14),
+    fontFamily: colors.fontRegular,
   },
   deliveryScheduleContainer: {
     flexDirection: 'row',
@@ -1250,11 +1252,11 @@ const styles = StyleSheet.create({
   },
   deliveryScheduleDate: {
     fontSize: fs(15),
-    fontWeight: '600',
+    fontFamily: colors.fontSemiBold,
   },
   deliveryScheduleTime: {
     fontSize: fs(14),
-    fontWeight: '600',
+    fontFamily: colors.fontSemiBold,
   },
   orderItem: {
     flexDirection: 'row',
@@ -1264,15 +1266,18 @@ const styles = StyleSheet.create({
   orderItemName: {
     flex: 1,
     fontSize: fs(14),
-    fontWeight: '500',
+    fontFamily: colors.fontMedium,
   },
   orderItemQty: {
     fontSize: fs(14),
+    fontFamily: colors.fontRegular,
     marginHorizontal: sw(12),
+    flexShrink: 0,
   },
   orderItemPrice: {
     fontSize: fs(14),
-    fontWeight: '600',
+    fontFamily: colors.fontSemiBold,
+    flexShrink: 0,
   },
   divider: {
     height: 1,
@@ -1286,17 +1291,25 @@ const styles = StyleSheet.create({
   },
   summaryLabel: {
     fontSize: fs(14),
+    fontFamily: colors.fontRegular,
+    flexShrink: 1,
+    marginRight: sw(12),
   },
   summaryValue: {
     fontSize: fs(14),
+    fontFamily: colors.fontRegular,
+    flexShrink: 0,
   },
   summaryLabelBold: {
     fontSize: fs(16),
-    fontWeight: '700',
+    fontFamily: colors.fontBold,
+    flexShrink: 1,
+    marginRight: sw(12),
   },
   summaryValueBold: {
     fontSize: fs(18),
-    fontWeight: '700',
+    fontFamily: colors.fontBold,
+    flexShrink: 0,
   },
   paymentOption: {
     flexDirection: 'row',
@@ -1332,11 +1345,11 @@ const styles = StyleSheet.create({
   checkmark: {
     color: '#FFFFFF',
     fontSize: fs(14),
-    fontWeight: '700',
+    fontFamily: colors.fontBold,
   },
   paymentText: {
     fontSize: fs(15),
-    fontWeight: '500',
+    fontFamily: colors.fontMedium,
   },
   placeOrderContainer: {
     position: 'absolute',
@@ -1355,7 +1368,7 @@ const styles = StyleSheet.create({
   placeOrderButtonText: {
     color: '#FFFFFF',
     fontSize: fs(16),
-    fontWeight: '600',
+    fontFamily: colors.fontSemiBold,
   },
   waitingContainer: {
     flex: 1,
@@ -1365,12 +1378,13 @@ const styles = StyleSheet.create({
   },
   waitingTitle: {
     fontSize: fs(22),
-    fontWeight: '700',
+    fontFamily: colors.fontBold,
     marginBottom: sh(12),
     textAlign: 'center',
   },
   waitingDescription: {
     fontSize: fs(14),
+    fontFamily: colors.fontRegular,
     textAlign: 'center',
     lineHeight: fs(22),
     marginBottom: sh(32),
@@ -1383,7 +1397,7 @@ const styles = StyleSheet.create({
   },
   verifyingText: {
     fontSize: fs(14),
-    fontWeight: '500',
+    fontFamily: colors.fontMedium,
   },
   waitingButton: {
     width: '100%',
@@ -1401,7 +1415,7 @@ const styles = StyleSheet.create({
   waitingButtonText: {
     color: '#FFFFFF',
     fontSize: fs(16),
-    fontWeight: '600',
+    fontFamily: colors.fontSemiBold,
   },
   waitingButtonSecondary: {
     width: '100%',
@@ -1414,14 +1428,14 @@ const styles = StyleSheet.create({
   },
   waitingButtonSecondaryText: {
     fontSize: fs(16),
-    fontWeight: '600',
+    fontFamily: colors.fontSemiBold,
   },
   cancelWaitingButton: {
     paddingVertical: sh(8),
   },
   cancelWaitingButtonText: {
     fontSize: fs(15),
-    fontWeight: '500',
+    fontFamily: colors.fontMedium,
     textDecorationLine: 'underline',
   },
 });

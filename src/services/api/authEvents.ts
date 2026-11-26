@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { clearAuthCredentials } from '../../utils/authStorage';
 
 type Callback = () => void;
 const listeners = new Set<Callback>();
@@ -12,10 +12,11 @@ export const authEvents = {
   },
 
   async emitUnauthorized() {
-    console.log('authEvents - emitUnauthorized called. Clearing credentials...');
+    if (__DEV__) {
+      console.log('authEvents - emitUnauthorized called. Clearing credentials...');
+    }
     try {
-      await AsyncStorage.removeItem('customerId');
-      await AsyncStorage.removeItem('userToken');
+      await clearAuthCredentials();
     } catch (e) {
       console.error('Error clearing storage on unauthorized event:', e);
     }

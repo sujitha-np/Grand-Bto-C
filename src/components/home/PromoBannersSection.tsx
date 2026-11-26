@@ -6,12 +6,12 @@ import {
   TouchableOpacity,
   View,
   Image,
+  Platform,
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useTheme } from '../../hooks/useTheme';
 import { fs, sw, sh } from '../../utils/responsive';
 import { Offer } from '../../services/api/offer';
-import { BASE_URL } from '../../constants/api';
 import { prefetchOffersImages, getFullImageUrl } from '../../utils/imagePrefetch';
 
 interface PromoBannersSectionProps {
@@ -65,6 +65,7 @@ function PromoBannersSection({
                   }}
                   style={styles.offerImage}
                   resizeMode="cover"
+                  resizeMethod={Platform.OS === 'android' ? 'resize' : 'auto'}
                   fadeDuration={0}
                 />
               ) : null;
@@ -123,4 +124,4 @@ const createStyles = (colors: any) =>
     },
   });
 
-export default PromoBannersSection;
+export default React.memo(PromoBannersSection);

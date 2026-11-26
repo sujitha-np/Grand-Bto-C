@@ -1,6 +1,7 @@
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useState } from 'react';
 import {
   Image,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -11,8 +12,12 @@ import { useTranslation } from 'react-i18next';
 import { useTheme } from '../../hooks/useTheme';
 import { fs, sw, sh } from '../../utils/responsive';
 import { Department } from '../../services/api/department';
-import { BASE_URL } from '../../constants/api';
-import { prefetchDepartmentsImages, getFullImageUrl } from '../../utils/imagePrefetch';
+import {
+  prefetchDepartmentsImages,
+  getFullImageUrl,
+  isDepartmentImageReady,
+  subscribeDepartmentImageReady,
+} from '../../utils/imagePrefetch';
 
 interface CategoriesSectionProps {
   departments: Department[];
@@ -40,6 +45,14 @@ function CategoriesSection({
   const colors = useTheme();
   const scrollRef = useRef<ScrollView>(null);
   const styles = React.useMemo(() => createStyles(colors), [colors]);
+  const [, setImageTick] = useState(0);
+
+  useEffect(() => {
+    const unsubscribe = subscribeDepartmentImageReady(() => {
+      setImageTick(prev => prev + 1);
+    });
+    return unsubscribe;
+  }, []);
 
   useEffect(() => {
     if (departments && departments.length > 0) {
@@ -118,7 +131,7 @@ function CategoriesSection({
                   <Text style={styles.categoryImagePlaceholderText}>
                     {getDepartmentName(dept).charAt(0).toUpperCase()}
                   </Text>
-                  {Boolean(dept.image) && (
+                  {Boolean(dept.image) && isDepartmentImageReady(dept.image) && (
                     <Image
                       source={{
                         uri: getFullImageUrl(dept.image)!,
@@ -126,6 +139,7 @@ function CategoriesSection({
                       }}
                       style={styles.categoryImageImg}
                       resizeMode="cover"
+                      resizeMethod={Platform.OS === 'android' ? 'resize' : 'auto'}
                       fadeDuration={0}
                     />
                   )}
@@ -216,4 +230,4 @@ const createStyles = (colors: any) =>
     },
   });
 
-export default CategoriesSection;
+export default React.memo(CategoriesSection);

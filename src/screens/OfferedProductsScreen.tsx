@@ -43,7 +43,7 @@ function OfferedProductsScreen({
   const [customerId, setCustomerId] = useState<string | undefined>();
   const today = new Date().toISOString().split('T')[0];
   const { mutateAsync: addToCart } = useAddToCart();
-  const { data: cartResponse } = useCart(customerId, today);
+  const { data: cartResponse } = useCart(customerId);
 
   const cartItems: any[] = React.useMemo(() => {
     const cartData = (cartResponse?.data as any)?.cart;
@@ -98,12 +98,10 @@ function OfferedProductsScreen({
     }
 
     try {
-      const today = new Date().toISOString().split('T')[0];
       await addToCart({
         customerId,
         productId: product.id.toString(),
         quantity: '1',
-        preorderDate: today,
       });
       const prodName = isArabic
         ? product.name_ar || product.name_en

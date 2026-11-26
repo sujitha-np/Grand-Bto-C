@@ -30,18 +30,17 @@ export const notificationService = {
       const { data } = await apiClient.get<NotificationResponse>(
         `/customer/notifications/${customerId}`,
       );
-      console.log('Raw notifications API response:', data);
 
       if (data?.success === false) {
-        console.log('API returned success:false:', data);
         throw new Error('Failed to fetch notifications');
       }
 
       return data;
     } catch (error: any) {
-      console.log('Notifications API error:', error);
+      if (__DEV__) {
+        console.log('Notifications API error:', error?.message || error);
+      }
       if (error.response?.data) {
-        console.log('Error response data:', error.response.data);
         throw new Error(
           error.response.data?.message || 'Failed to fetch notifications',
         );

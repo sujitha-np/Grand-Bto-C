@@ -9,10 +9,10 @@ import {
   NativeScrollEvent,
   TouchableOpacity,
   ActivityIndicator,
+  Platform,
 } from 'react-native';
 import { useTheme } from '../../hooks/useTheme';
 import { sw, sh } from '../../utils/responsive';
-import { BASE_URL } from '../../constants/api';
 import { Category } from '../../services/api/category';
 import { prefetchCategoriesImages, getFullImageUrl } from '../../utils/imagePrefetch';
 import { Images } from '../../assets/images';
@@ -162,6 +162,7 @@ function CategoriesCarousel({
                 }}
                 style={styles.categoryImage}
                 resizeMode="cover"
+                resizeMethod={Platform.OS === 'android' ? 'resize' : 'auto'}
                 fadeDuration={0}
               />
             </TouchableOpacity>
@@ -266,4 +267,4 @@ const createStyles = (colors: any) =>
     },
   });
 
-export default CategoriesCarousel;
+export default React.memo(CategoriesCarousel);

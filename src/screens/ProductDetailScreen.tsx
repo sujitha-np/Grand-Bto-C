@@ -33,6 +33,33 @@ interface ProductDetailScreenProps {
   onShowCart?: () => void;
 }
 
+const splitCommaList = (raw?: string | null): string[] => {
+  if (!raw) return [];
+  return raw
+    .split(',')
+    .map(item => item.trim())
+    .filter(Boolean);
+};
+
+const formatCommaSeparated = (raw?: string | null): string | null => {
+  const items = splitCommaList(raw);
+  return items.length > 0 ? items.join(', ') : null;
+};
+
+const formatCalories = (raw?: string | number | null): string | null => {
+  if (raw === null || raw === undefined) return null;
+  const trimmed = String(raw).trim();
+  if (!trimmed) return null;
+  return /^\d+(\.\d+)?$/.test(trimmed) ? `${trimmed} kcal` : trimmed;
+};
+
+const formatWeight = (raw?: string | number | null): string | null => {
+  if (raw === null || raw === undefined) return null;
+  const trimmed = String(raw).trim();
+  if (!trimmed) return null;
+  return /^\d+(\.\d+)?$/.test(trimmed) ? `${trimmed} g` : trimmed;
+};
+
 function ProductDetailScreen({
   product,
   onBack,
@@ -54,7 +81,7 @@ function ProductDetailScreen({
   const { data: wishlistData } = useWishlist(customerId);
   const { mutateAsync: addToWishlist } = useAddToWishlist();
   const { mutateAsync: removeFromWishlist } = useRemoveFromWishlist();
-  const { data: cartResponse } = useCart(customerId, today);
+  const { data: cartResponse } = useCart(customerId);
 
   const cartItems: any[] = React.useMemo(() => {
     const cartData = (cartResponse?.data as any)?.cart;
@@ -135,11 +162,45 @@ function ProductDetailScreen({
 
   const imageUrl = `${BASE_URL}${product.image}`;
 
-  // Get ingredients count
-  const ingredientsArray = product.ingredients
-    ? product.ingredients.split(',')
-    : [];
+  const ingredientsArray = React.useMemo(
+    () => splitCommaList(product.ingredients),
+    [product.ingredients],
+  );
   const ingredientsCount = ingredientsArray.length;
+  const detailTextSections = React.useMemo(
+    () =>
+      [
+        {
+          key: 'calories',
+          title: t('productDetail.calories'),
+          value: formatCalories(product.calories),
+        },
+        {
+          key: 'weight',
+          title: t('productDetail.weight'),
+          value: formatWeight(product.portion_grammage),
+        },
+        {
+          key: 'allergens',
+          title: t('productDetail.allergens'),
+          value: formatCommaSeparated(product.allergens),
+        },
+        {
+          key: 'nutrition',
+          title: t('productDetail.nutrition'),
+          value: formatCommaSeparated(product.nutritional_info),
+        },
+      ].filter((item): item is { key: string; title: string; value: string } =>
+        Boolean(item.value),
+      ),
+    [
+      product.calories,
+      product.portion_grammage,
+      product.allergens,
+      product.nutritional_info,
+      t,
+    ],
+  );
 
   const calculateTotalPrice = () => {
     const hasOffer = product.offer != null && product.offer.offer_price != null && product.offer.offer_price !== '';
@@ -168,8 +229,13 @@ function ProductDetailScreen({
   };
 
   const renderIngredientTag = (ingredient: string, index: number) => (
-    <View key={index} style={styles.ingredientTag}>
-      <Text style={styles.ingredientText}>{ingredient.trim()}</Text>
+    <View
+      key={index}
+      style={[styles.ingredientTag, { borderColor: colors.borderSubtle }]}
+    >
+      <Text style={[styles.ingredientText, { color: colors.textSecondary }]}>
+        {ingredient}
+      </Text>
     </View>
   );
 
@@ -308,7 +374,7 @@ function ProductDetailScreen({
         )}
 
         {/* Ingredients */}
-        {product.ingredients && (
+        {ingredientsCount > 0 && (
           <View style={styles.section}>
             <Text
               style={[
@@ -316,7 +382,7 @@ function ProductDetailScreen({
                 { color: colors.text, fontFamily: colors.fontSemiBold },
               ]}
             >
-              Ingredients
+              {t('productDetail.ingredients')}
             </Text>
             <Text
               style={[
@@ -324,7 +390,7 @@ function ProductDetailScreen({
                 { color: colors.textMuted, fontFamily: colors.fontRegular },
               ]}
             >
-              {ingredientsCount} Items
+              {t('productDetail.itemsCount', { count: ingredientsCount })}
             </Text>
             <View style={styles.ingredientsContainer}>
               {ingredientsArray.map((ingredient, index) =>
@@ -333,6 +399,30 @@ function ProductDetailScreen({
             </View>
           </View>
         )}
+
+        {/* Calories, Weight, Allergens & Nutrition */}
+        {detailTextSections.map(section => (
+          <View key={section.key} style={styles.section}>
+            <Text
+              style={[
+                styles.sectionTitle,
+                { color: colors.text, fontFamily: colors.fontSemiBold },
+              ]}
+            >
+              {section.title}
+            </Text>
+            <Text
+              style={[
+                styles.detailValueText,
+                {
+                  color: colors.textSecondary,
+                },
+              ]}
+            >
+              {section.value}
+            </Text>
+          </View>
+        ))}
 
         {/* Add Ons Section */}
         {/* <View style={styles.section}>
@@ -657,7 +747,12 @@ const createStyles = (colors: any, insets: any) =>
     },
     timeText: {
       fontSize: fs(16),
-      fontWeight: '500',
+    },
+    detailValueText: {
+      fontSize: fs(14),
+      lineHeight: fs(22),
+      marginTop: sh(8),
+      fontFamily: colors.fontRegular,
     },
     section: {
       marginBottom: sh(20),
@@ -740,10 +835,13 @@ const createStyles = (colors: any, insets: any) =>
       borderWidth: 1,
       borderColor: '#E5E5E5',
       backgroundColor: 'transparent',
+      maxWidth: '100%',
     },
     ingredientText: {
       fontSize: fs(14),
       color: '#6B7280',
+      fontFamily: colors.fontRegular,
+      flexShrink: 1,
     },
     actionContainer: {
       flexDirection: 'row',
@@ -793,7 +891,7 @@ const createStyles = (colors: any, insets: any) =>
     addButtonText: {
       fontSize: fs(16),
       color: '#FFFFFF',
-      fontWeight: '600',
+      fontFamily: colors.fontSemiBold,
     },
     infoText: {
       fontSize: fs(13),

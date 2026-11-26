@@ -290,5 +290,13 @@
     "contactSupport": "هل لديك أسئلة حول سياساتنا؟",
     "contactSupportDesc": "إذا كان لديك أي أسئلة أو استفسارات بخصوص شروطنا أو سياساتنا، فلا تتردد في التواصل معنا.",
     "contactUs": "تواصل مع الدعم"
+  },
+  "productDetail": {
+    "ingredients": "المكونات",
+    "itemsCount": "{{count}} عناصر",
+    "allergens": "مسببات الحساسية",
+    "calories": "السعرات الحرارية",
+    "nutrition": "القيم الغذائية",
+    "weight": "الوزن"
   }
 }

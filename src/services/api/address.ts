@@ -1,6 +1,6 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import apiClient from './client';
 import { BASE_URL } from '../../constants/api';
+import { getAuthToken } from '../../utils/authStorage';
 
 export interface SavedAddress {
   id: number;
@@ -82,7 +82,7 @@ export const addressService = {
     customerId?: string,
   ): Promise<SavedAddressResponse> => {
     try {
-      const token = await AsyncStorage.getItem('userToken');
+      const token = await getAuthToken();
 
       if (!customerId) {
         return {
@@ -194,7 +194,7 @@ export const addressService = {
     payload: SaveAddressPayload,
   ): Promise<SaveAddressResponse> => {
     try {
-      const token = await AsyncStorage.getItem('userToken');
+      const token = await getAuthToken();
       console.log('Save Address API - Token:', token ? 'Found' : 'NOT FOUND');
       console.log('Save Address API - Payload:', payload);
 
@@ -279,7 +279,7 @@ export const addressService = {
     payload: SaveAddressPayload & { addressId: string },
   ): Promise<SaveAddressResponse> => {
     try {
-      const token = await AsyncStorage.getItem('userToken');
+      const token = await getAuthToken();
       console.log('Update Address API - Token:', token ? 'Found' : 'NOT FOUND');
       console.log('Update Address API - Payload:', payload);
 
@@ -367,7 +367,7 @@ export const addressService = {
     customerId: string;
   }): Promise<SaveAddressResponse> => {
     try {
-      const token = await AsyncStorage.getItem('userToken');
+      const token = await getAuthToken();
       console.log(
         'Set Default Address API - Token:',
         token ? 'Found' : 'NOT FOUND',
@@ -423,7 +423,7 @@ export const addressService = {
     customerId: string,
   ): Promise<DefaultAddressResponse> => {
     try {
-      const token = await AsyncStorage.getItem('userToken');
+      const token = await getAuthToken();
       console.log(
         'Get Default Address API - Token:',
         token ? 'Found' : 'NOT FOUND',

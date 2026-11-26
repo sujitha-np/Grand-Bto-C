@@ -37,9 +37,6 @@ const CartScreen: React.FC<CartScreenProps> = ({ onBack, onSelectDate }) => {
 
   const [customerId, setCustomerId] = useState<string | undefined>(undefined);
   const [customerIdLoaded, setCustomerIdLoaded] = useState(false);
-  const [preorderDate] = useState<string>(
-    new Date().toISOString().split('T')[0],
-  );
 
   useEffect(() => {
     const fetchCustomer = async () => {
@@ -58,7 +55,13 @@ const CartScreen: React.FC<CartScreenProps> = ({ onBack, onSelectDate }) => {
     isError,
     error,
     refetch,
-  } = useCart(customerId, preorderDate);
+  } = useCart(customerId);
+
+  useEffect(() => {
+    if (customerId) {
+      refetch();
+    }
+  }, [customerId, refetch]);
 
   const isCartLoading = !customerIdLoaded || isLoading;
   const cartData = (cartResponse?.data as any)?.cart;
@@ -139,7 +142,6 @@ const CartScreen: React.FC<CartScreenProps> = ({ onBack, onSelectDate }) => {
       cartId: String(cartData.cart_id),
       productId: item.product_id,
       quantity: String(newQuantity),
-      preorderDate,
     });
   };
 
@@ -153,7 +155,6 @@ const CartScreen: React.FC<CartScreenProps> = ({ onBack, onSelectDate }) => {
       cartId: String(cartData.cart_id),
       productId: item.product_id,
       quantity: String(newQuantity),
-      preorderDate,
     });
   };
 
@@ -176,7 +177,6 @@ const CartScreen: React.FC<CartScreenProps> = ({ onBack, onSelectDate }) => {
       customerId,
       cartId: String(cartData.cart_id),
       productId: item.product_id,
-      preorderDate,
     });
   };
 

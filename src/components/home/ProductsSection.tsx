@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -17,126 +17,214 @@ import {
   useRemoveFromWishlist,
   useCart,
 } from '../../hooks/queries';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getCachedCustomerId } from '../../utils/authStorage';
 import { AppImage } from '../common';
 
 import { Images } from '../../assets/images';
 
-interface ProductsSectionProps {
-  products: Product[];
-  isLoading?: boolean;
+export interface ProductCardProps {
+  product: Product;
+  isInWishlist: boolean;
+  inCart: boolean;
+  isArabic: boolean;
+  unavailableLabel: string;
+  viewInCartLabel: string;
   onProductPress?: (product: Product) => void;
   onAddPress?: (product: Product) => void;
   onShowCart?: () => void;
+  onWishlistToggle: (productId: number) => void;
 }
 
-function ProductsSection({
-  products,
-  isLoading,
-  onProductPress,
-  onAddPress,
-  onShowCart,
-}: ProductsSectionProps) {
-  const { t, i18n } = useTranslation();
-  const isArabic = i18n.language?.startsWith('ar');
-  const colors = useTheme();
-  const styles = React.useMemo(() => createStyles(colors), [colors]);
-  const [customerId, setCustomerId] = useState<string | undefined>();
-  const today = new Date().toISOString().split('T')[0];
+export const ProductCard = React.memo(
+  ({
+    product,
+    isInWishlist,
+    inCart,
+    isArabic,
+    unavailableLabel,
+    viewInCartLabel,
+    onProductPress,
+    onAddPress,
+    onShowCart,
+    onWishlistToggle,
+  }: ProductCardProps) => {
+    const colors = useTheme();
+    const styles = useMemo(() => createStyles(colors), [colors]);
 
-  const { data: wishlistData } = useWishlist(customerId);
-  const { mutateAsync: addToWishlist } = useAddToWishlist();
-  const { mutateAsync: removeFromWishlist } = useRemoveFromWishlist();
-  const { data: cartResponse } = useCart(customerId, today);
+    const isOutOrInactive =
+      product.status === 0 || product.product_status === 0;
+    const disabled = isOutOrInactive;
 
-  const cartItems: any[] = React.useMemo(() => {
-    const cartData = (cartResponse?.data as any)?.cart;
-    if (cartData?.items && Array.isArray(cartData.items)) {
-      return cartData.items;
-    }
-    if (Array.isArray(cartResponse?.data)) {
-      return cartResponse.data;
-    }
-    return [];
-  }, [cartResponse]);
+    const hasOffer =
+      product.offer != null &&
+      product.offer.offer_price != null &&
+      product.offer.offer_price !== '';
 
-  const cartProductIds = React.useMemo(
-    () => new Set(cartItems.map((item: any) => String(item.product_id))),
-    [cartItems],
-  );
-
-  const isInCart = (productId: number | string) =>
-    cartProductIds.has(String(productId));
-
-  // Handle different possible response structures
-  const wishlistItems = React.useMemo(() => {
-    if (!wishlistData) return [];
-
-    // Check if data is an array directly
-    if (Array.isArray(wishlistData.data)) {
-      return wishlistData.data;
-    }
-
-    // Check if data.items exists (based on API response structure)
-    if (wishlistData.data?.items && Array.isArray(wishlistData.data.items)) {
-      return wishlistData.data.items;
-    }
-
-    return [];
-  }, [wishlistData]);
-
-  const wishlistProductIds = React.useMemo(
-    () => new Set(wishlistItems.map((item: any) => item.product_id)),
-    [wishlistItems],
-  );
-
-  useEffect(() => {
-    const getCustomerId = async () => {
-      const id = await AsyncStorage.getItem('customerId');
-      if (id) setCustomerId(id);
-    };
-    getCustomerId();
-  }, []);
-
-  const handleWishlistToggle = async (productId: number) => {
-    if (!customerId) {
-      console.log('No customerId, cannot toggle wishlist');
-      return;
-    }
-
-    const isInWishlist = wishlistProductIds.has(productId);
-    console.log(
-      `Toggling wishlist for product ${productId}, currently in wishlist: ${isInWishlist}`,
-    );
-
-    try {
-      if (isInWishlist) {
-        await removeFromWishlist({
-          customerId,
-          productId: productId.toString(),
-        });
+    let priceContent: React.ReactNode;
+    if (hasOffer) {
+      const offerPrice = product.offer!.offer_price;
+      const originalPrice = product.price;
+      const isDiscounted = parseFloat(offerPrice) < parseFloat(originalPrice);
+      if (isDiscounted) {
+        priceContent = (
+          <>
+            <Text
+              style={[
+                styles.productPrice,
+                disabled && styles.productPriceDisabled,
+              ]}
+            >
+              {parseFloat(offerPrice).toFixed(2).replace(/\.00$/, '')} QAR
+            </Text>
+            <Text style={styles.originalPrice}>
+              {parseFloat(originalPrice).toFixed(2).replace(/\.00$/, '')} QAR
+            </Text>
+          </>
+        );
       } else {
-        await addToWishlist({
-          customerId,
-          productId: productId.toString(),
-        });
+        priceContent = (
+          <Text
+            style={[
+              styles.productPrice,
+              disabled && styles.productPriceDisabled,
+            ]}
+          >
+            {parseFloat(offerPrice).toFixed(2).replace(/\.00$/, '')} QAR
+          </Text>
+        );
       }
-      console.log('Wishlist toggle completed');
-    } catch (error) {
-      // Error toast is handled by the mutation hooks
-      console.log('Wishlist toggle error:', error);
+    } else {
+      priceContent = (
+        <Text
+          style={[styles.productPrice, disabled && styles.productPriceDisabled]}
+        >
+          {parseFloat(product.price).toFixed(2).replace(/\.00$/, '')} QAR
+        </Text>
+      );
     }
-  };
 
-  if (isLoading) {
     return (
-      <View style={[styles.container, styles.centerContainer]}>
-        <ActivityIndicator size="small" color={colors.primary} />
-      </View>
+      <TouchableOpacity
+        style={[styles.productCard, disabled && styles.productCardDisabled]}
+        activeOpacity={disabled ? 0.95 : 0.8}
+        disabled={isOutOrInactive}
+        onPress={() => {
+          if (isOutOrInactive) {
+            return;
+          }
+          onProductPress?.(product);
+        }}
+      >
+        <View style={styles.imageWrapper}>
+          <AppImage
+            uri={product.image}
+            style={[
+              styles.productImage,
+              disabled && styles.productImageDisabled,
+            ]}
+            resizeMode="cover"
+          />
+          {disabled && (
+            <View style={styles.closedImageOverlay}>
+              <View style={styles.closedOverlayTag}>
+                <Text style={styles.closedOverlayTagText}>
+                  {unavailableLabel}
+                </Text>
+              </View>
+            </View>
+          )}
+          <TouchableOpacity
+            style={styles.heartIconBtn}
+            onPress={() => onWishlistToggle(product.id)}
+            activeOpacity={0.7}
+          >
+            <Image
+              source={isInWishlist ? Images.heartFilled : Images.heart}
+              style={[
+                styles.heartIcon,
+                isInWishlist && styles.heartIconFilled,
+              ]}
+              resizeMode="contain"
+            />
+          </TouchableOpacity>
+        </View>
+        <View style={styles.productInfo}>
+          <Text
+            style={[styles.productName, disabled && styles.productNameDisabled]}
+            numberOfLines={1}
+          >
+            {isArabic
+              ? product.name_ar || product.name_en
+              : product.name_en || product.name_ar}
+          </Text>
+          <Text style={styles.productCategory}>
+            {isArabic
+              ? product.department?.name_ar || product.department?.name_en || ''
+              : product.department?.name_en ||
+                product.department?.name_ar ||
+                'Category'}
+          </Text>
+          {(product.preparation_time_formatted ||
+            product.preparation_time_minutes) && (
+            <View style={styles.preparationTimeRow}>
+              <Text style={styles.timerIcon}>⏱</Text>
+              <Text style={styles.preparationTimeText}>
+                {product.preparation_time_formatted ||
+                  `${product.preparation_time_minutes} mins`}
+              </Text>
+            </View>
+          )}
+          <View style={styles.priceRow}>
+            <View style={styles.priceWrapper}>{priceContent}</View>
+            <TouchableOpacity
+              style={[
+                styles.addButton,
+                disabled && styles.addButtonDisabled,
+                inCart && styles.viewCartButton,
+              ]}
+              disabled={disabled}
+              onPress={() => {
+                if (isOutOrInactive) {
+                  return;
+                }
+                if (inCart) {
+                  onShowCart?.();
+                } else if (onAddPress) {
+                  onAddPress(product);
+                }
+              }}
+            >
+              <Text
+                style={[
+                  styles.addButtonText,
+                  disabled && styles.addButtonTextDisabled,
+                  inCart && styles.viewCartButtonText,
+                ]}
+              >
+                {inCart ? viewInCartLabel : '+'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </TouchableOpacity>
     );
-  }
+  },
+);
 
-  if (products.length === 0) {
+export const ProductsListState = React.memo(
+  ({ isLoading }: { isLoading?: boolean }) => {
+    const { t } = useTranslation();
+    const colors = useTheme();
+    const styles = useMemo(() => createStyles(colors), [colors]);
+
+    if (isLoading) {
+      return (
+        <View style={[styles.container, styles.centerContainer]}>
+          <ActivityIndicator size="small" color={colors.primary} />
+        </View>
+      );
+    }
+
     return (
       <View style={styles.container}>
         <View style={styles.emptyContainer}>
@@ -157,185 +245,136 @@ function ProductsSection({
         </View>
       </View>
     );
+  },
+);
+
+interface ProductsSectionProps {
+  products: Product[];
+  customerId?: string;
+  isLoading?: boolean;
+  onProductPress?: (product: Product) => void;
+  onAddPress?: (product: Product) => void;
+  onShowCart?: () => void;
+}
+
+function ProductsSection({
+  products,
+  customerId: propCustomerId,
+  isLoading,
+  onProductPress,
+  onAddPress,
+  onShowCart,
+}: ProductsSectionProps) {
+  const { t, i18n } = useTranslation();
+  const isArabic = Boolean(i18n.language?.startsWith('ar'));
+  const colors = useTheme();
+  const styles = React.useMemo(() => createStyles(colors), [colors]);
+  const [customerId, setCustomerId] = useState<string | undefined>(
+    propCustomerId,
+  );
+  const today = useMemo(() => new Date().toISOString().split('T')[0], []);
+
+  useEffect(() => {
+    if (propCustomerId) {
+      setCustomerId(propCustomerId);
+    } else {
+      getCachedCustomerId().then(id => {
+        if (id) setCustomerId(id);
+      });
+    }
+  }, [propCustomerId]);
+
+  const { data: wishlistData } = useWishlist(customerId);
+  const { mutateAsync: addToWishlist } = useAddToWishlist();
+  const { mutateAsync: removeFromWishlist } = useRemoveFromWishlist();
+  const { data: cartResponse } = useCart(customerId);
+
+  const cartItems: any[] = React.useMemo(() => {
+    const cartData = (cartResponse?.data as any)?.cart;
+    if (cartData?.items && Array.isArray(cartData.items)) {
+      return cartData.items;
+    }
+    if (Array.isArray(cartResponse?.data)) {
+      return cartResponse.data;
+    }
+    return [];
+  }, [cartResponse]);
+
+  const cartProductIds = React.useMemo(
+    () => new Set(cartItems.map((item: any) => String(item.product_id))),
+    [cartItems],
+  );
+
+  const wishlistItems = React.useMemo(() => {
+    if (!wishlistData) return [];
+
+    if (Array.isArray(wishlistData.data)) {
+      return wishlistData.data;
+    }
+
+    if (wishlistData.data?.items && Array.isArray(wishlistData.data.items)) {
+      return wishlistData.data.items;
+    }
+
+    return [];
+  }, [wishlistData]);
+
+  const wishlistProductIds = React.useMemo(
+    () => new Set<number>(wishlistItems.map((item: any) => item.product_id)),
+    [wishlistItems],
+  );
+
+  const handleWishlistToggle = useCallback(
+    async (productId: number) => {
+      if (!customerId) {
+        return;
+      }
+
+      const isInWishlist = wishlistProductIds.has(productId);
+      try {
+        if (isInWishlist) {
+          await removeFromWishlist({
+            customerId,
+            productId: productId.toString(),
+          });
+        } else {
+          await addToWishlist({
+            customerId,
+            productId: productId.toString(),
+          });
+        }
+      } catch {
+        // Error toast is handled by the mutation hooks
+      }
+    },
+    [customerId, wishlistProductIds, removeFromWishlist, addToWishlist],
+  );
+
+  if (isLoading || products.length === 0) {
+    return <ProductsListState isLoading={isLoading} />;
   }
+
+  const unavailableLabel = t('common.unavailable');
+  const viewInCartLabel = t('home.viewInCart');
 
   return (
     <View style={styles.container}>
       <View style={styles.gridContainer}>
-        {products.map(product => {
-          const isInWishlist = wishlistProductIds.has(product.id);
-          const isOutOrInactive =
-            product.status === 0 || product.product_status === 0;
-          const disabled = isOutOrInactive;
-
-          const getDisabledLabel = () => {
-            return t('common.unavailable');
-          };
-
-          return (
-            <TouchableOpacity
-              key={product.id}
-              style={[
-                styles.productCard,
-                disabled && styles.productCardDisabled,
-              ]}
-              activeOpacity={disabled ? 0.95 : 0.8}
-              disabled={isOutOrInactive}
-              onPress={() => {
-                if (isOutOrInactive) {
-                  return;
-                }
-                onProductPress?.(product);
-              }}
-            >
-              <View style={styles.imageWrapper}>
-                <AppImage
-                  uri={product.image}
-                  style={[
-                    styles.productImage,
-                    disabled && styles.productImageDisabled,
-                  ]}
-                  resizeMode="cover"
-                />
-                {disabled && (
-                  <View style={styles.closedImageOverlay}>
-                    <View style={styles.closedOverlayTag}>
-                      <Text style={styles.closedOverlayTagText}>
-                        {getDisabledLabel()}
-                      </Text>
-                    </View>
-                  </View>
-                )}
-                <TouchableOpacity
-                  style={styles.heartIconBtn}
-                  onPress={() => handleWishlistToggle(product.id)}
-                  activeOpacity={0.7}
-                >
-                  <Image
-                    source={isInWishlist ? Images.heartFilled : Images.heart}
-                    style={[
-                      styles.heartIcon,
-                      isInWishlist && styles.heartIconFilled,
-                    ]}
-                    resizeMode="contain"
-                  />
-                </TouchableOpacity>
-              </View>
-              <View style={styles.productInfo}>
-                <Text
-                  style={[
-                    styles.productName,
-                    disabled && styles.productNameDisabled,
-                  ]}
-                  numberOfLines={1}
-                >
-                  {isArabic
-                    ? product.name_ar || product.name_en
-                    : product.name_en || product.name_ar}
-                </Text>
-                <Text style={styles.productCategory}>
-                  {isArabic
-                    ? product.department?.name_ar || product.department?.name_en || ''
-                    : product.department?.name_en || product.department?.name_ar || 'Category'}
-                </Text>
-                {(product.preparation_time_formatted ||
-                  product.preparation_time_minutes) && (
-                  <View style={styles.preparationTimeRow}>
-                    <Text style={styles.timerIcon}>⏱</Text>
-                    <Text style={styles.preparationTimeText}>
-                      {product.preparation_time_formatted ||
-                        `${product.preparation_time_minutes} mins`}
-                    </Text>
-                  </View>
-                )}
-                <View style={styles.priceRow}>
-                  <View style={styles.priceWrapper}>
-                    {(() => {
-                      const hasOffer =
-                        product.offer != null &&
-                        product.offer.offer_price != null &&
-                        product.offer.offer_price !== '';
-                      if (hasOffer) {
-                        const offerPrice = product.offer!.offer_price;
-                        const originalPrice = product.price;
-                        const isDiscounted =
-                          parseFloat(offerPrice) < parseFloat(originalPrice);
-                        if (isDiscounted) {
-                          return (
-                            <>
-                              <Text
-                                style={[
-                                  styles.productPrice,
-                                  disabled && styles.productPriceDisabled,
-                                ]}
-                              >
-                                {parseFloat(offerPrice)
-                                  .toFixed(2)
-                                  .replace(/\.00$/, '')}{' '}
-                                QAR
-                              </Text>
-                              <Text style={styles.originalPrice}>
-                                {parseFloat(originalPrice)
-                                  .toFixed(2)
-                                  .replace(/\.00$/, '')}{' '}
-                                QAR
-                              </Text>
-                            </>
-                          );
-                        }
-                      }
-
-                      const displayPrice = hasOffer
-                        ? product.offer!.offer_price
-                        : product.price;
-                      return (
-                        <Text
-                          style={[
-                            styles.productPrice,
-                            disabled && styles.productPriceDisabled,
-                          ]}
-                        >
-                          {parseFloat(displayPrice)
-                            .toFixed(2)
-                            .replace(/\.00$/, '')}{' '}
-                          QAR
-                        </Text>
-                      );
-                    })()}
-                  </View>
-                  <TouchableOpacity
-                    style={[
-                      styles.addButton,
-                      disabled && styles.addButtonDisabled,
-                      isInCart(product.id) && styles.viewCartButton,
-                    ]}
-                    disabled={disabled}
-                    onPress={() => {
-                      if (isOutOrInactive) {
-                        return;
-                      }
-                      if (isInCart(product.id)) {
-                        onShowCart?.();
-                      } else if (onAddPress) {
-                        onAddPress(product);
-                      }
-                    }}
-                  >
-                    <Text
-                      style={[
-                        styles.addButtonText,
-                        disabled && styles.addButtonTextDisabled,
-                        isInCart(product.id) && styles.viewCartButtonText,
-                      ]}
-                    >
-                      {isInCart(product.id) ? t('home.viewInCart') : '+'}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            </TouchableOpacity>
-          );
-        })}
+        {products.map(product => (
+          <ProductCard
+            key={product.id}
+            product={product}
+            isInWishlist={wishlistProductIds.has(product.id)}
+            inCart={cartProductIds.has(String(product.id))}
+            isArabic={isArabic}
+            unavailableLabel={unavailableLabel}
+            viewInCartLabel={viewInCartLabel}
+            onProductPress={onProductPress}
+            onAddPress={onAddPress}
+            onShowCart={onShowCart}
+            onWishlistToggle={handleWishlistToggle}
+          />
+        ))}
       </View>
     </View>
   );
