@@ -9,10 +9,27 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTranslation } from 'react-i18next';
 import { useTheme } from '../hooks/useTheme';
 import { fs, sw, sh } from '../utils/responsive';
+import {
+  formatPreparationTimeText,
+  formatMinutesAsDuration,
+  getMaxCartPreparationMinutes,
+  calculateEarliestDeliverySlot,
+  isTimeSlotDisabled,
+  findFirstBookableSlot,
+  PreparationTimeSource,
+} from '../utils/preparationTime';
 import Header from '../components/common/Header';
-import { useCartCheckout, usePreorderLimit, useWorkingTime } from '../hooks/queries';
+import {
+  useCart,
+  useProducts,
+  useAddons,
+  useCartCheckout,
+  usePreorderLimit,
+  useWorkingTime,
+} from '../hooks/queries';
 import { NonDeliverableProduct } from '../services/api/checkout';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useQueryClient } from '@tanstack/react-query';
@@ -60,12 +77,16 @@ const parseTimeString = (
   };
 };
 
-const formatTimeStringForDisplay = (timeStr?: string) => {
-  if (!timeStr) return '';
-  const { hour, minute } = parseTimeString(timeStr);
+const formatTime12Hour = (hour: number, minute: number) => {
   const suffix = hour >= 12 && hour < 24 ? 'PM' : 'AM';
   const display = hour === 0 || hour === 24 ? 12 : hour > 12 ? hour - 12 : hour;
   return `${display}:${String(minute).padStart(2, '0')} ${suffix}`;
+};
+
+const formatTimeStringForDisplay = (timeStr?: string) => {
+  if (!timeStr) return '';
+  const { hour, minute } = parseTimeString(timeStr);
+  return formatTime12Hour(hour, minute);
 };
 
 const getWorkingTimeInfo = (data: any) => {
@@ -113,11 +134,8 @@ const getWorkingTimeInfo = (data: any) => {
   return { startStr, endStr, startFormatted, endFormatted };
 };
 
-const getValidMinutesForHour = (
+const getWorkingMinutesForHour = (
   hour: number,
-  isToday: boolean,
-  curHour: number,
-  curMin: number,
   startHour: number,
   startMinute: number,
   endHour: number,
@@ -129,9 +147,6 @@ const getValidMinutesForHour = (
   }
   if (hour === endHour) {
     minutes = minutes.filter(m => m <= endMinute);
-  }
-  if (isToday && hour === curHour) {
-    minutes = minutes.filter(m => m > curMin);
   }
   return minutes.map(m => ({
     label: `:${String(m).padStart(2, '0')}`,
@@ -146,6 +161,8 @@ const CalendarScreen: React.FC<CalendarScreenProps> = ({
   cartId,
   customerId: propCustomerId,
 }) => {
+  const { t, i18n } = useTranslation();
+  const isArabic = i18n.language?.startsWith('ar');
   const colors = useTheme();
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
@@ -153,6 +170,12 @@ const CalendarScreen: React.FC<CalendarScreenProps> = ({
   const { data: preorderLimitData, isLoading: loadingLimit } = usePreorderLimit();
   const { data: workingTimeData, isLoading: loadingWorkingTime } = useWorkingTime();
   const [customerId, setCustomerId] = useState<string | null>(propCustomerId || null);
+  const [nowTick, setNowTick] = useState(0);
+
+  useEffect(() => {
+    const timer = setInterval(() => setNowTick(tick => tick + 1), 30000);
+    return () => clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     if (propCustomerId) {
@@ -163,6 +186,12 @@ const CalendarScreen: React.FC<CalendarScreenProps> = ({
       });
     }
   }, [propCustomerId]);
+
+  const { data: cartResponse, isLoading: loadingCart } = useCart(
+    customerId || undefined,
+  );
+  const { data: allProductsData, isLoading: loadingProducts } = useProducts();
+  const { data: addonsData } = useAddons();
 
   const getQatarDate = (): Date => {
     const now = new Date();
@@ -208,16 +237,6 @@ const CalendarScreen: React.FC<CalendarScreenProps> = ({
     suggestion: '',
   });
 
-  const isSelectedDateToday = useMemo(() => {
-    if (!selectedDate) return false;
-    const now = getQatarDate();
-    return (
-      selectedDate.getDate() === now.getDate() &&
-      selectedDate.getMonth() === now.getMonth() &&
-      selectedDate.getFullYear() === now.getFullYear()
-    );
-  }, [selectedDate]);
-
   const { startStr, endStr, startFormatted, endFormatted } = useMemo(
     () => getWorkingTimeInfo(workingTimeData),
     [workingTimeData],
@@ -230,125 +249,226 @@ const CalendarScreen: React.FC<CalendarScreenProps> = ({
     return '';
   }, [startFormatted, endFormatted]);
 
-  const baseHours = useMemo(() => {
-    const { hour: startHour, minute: startMinute } = parseTimeString(
-      startStr,
-      7,
-      0,
-    );
-    const { hour: rawEndHour, minute: endMinute } = parseTimeString(
-      endStr,
-      22,
-      0,
-    );
-    const endHour = rawEndHour === 0 && startHour > 0 ? 24 : rawEndHour;
+  const { startHour, startMinute, endHour, endMinute } = useMemo(() => {
+    const { hour: sHour, minute: sMinute } = parseTimeString(startStr, 7, 0);
+    const { hour: rawEndHour, minute: eMinute } = parseTimeString(endStr, 22, 0);
+    const eHour = rawEndHour === 0 && sHour > 0 ? 24 : rawEndHour;
+    return {
+      startHour: sHour,
+      startMinute: sMinute,
+      endHour: eHour,
+      endMinute: eMinute,
+    };
+  }, [startStr, endStr]);
 
+  const cartItems: any[] = useMemo(() => {
+    const cartData = (cartResponse?.data as any)?.cart;
+    if (cartData?.items && Array.isArray(cartData.items)) {
+      return cartData.items;
+    }
+    if (Array.isArray(cartResponse?.data)) {
+      return cartResponse.data;
+    }
+    return [];
+  }, [cartResponse]);
+
+  const catalogLookup = useMemo(() => {
+    const map = new Map<string, PreparationTimeSource>();
+    const productList = allProductsData?.products || allProductsData?.data || [];
+    if (Array.isArray(productList)) {
+      for (const product of productList) {
+        if (product?.id !== undefined && product?.id !== null) {
+          map.set(String(product.id), product);
+        }
+      }
+    }
+    const addonsList = addonsData?.data || [];
+    if (Array.isArray(addonsList)) {
+      for (const addon of addonsList) {
+        if (
+          addon?.id !== undefined &&
+          addon?.id !== null &&
+          !map.has(String(addon.id))
+        ) {
+          map.set(String(addon.id), addon);
+        }
+      }
+    }
+    return map;
+  }, [allProductsData, addonsData]);
+
+  const maxPrepMinutes = useMemo(
+    () => getMaxCartPreparationMinutes(cartItems, catalogLookup),
+    [cartItems, catalogLookup],
+  );
+
+  const maxPrepDurationLabel = useMemo(
+    () => formatMinutesAsDuration(maxPrepMinutes, isArabic),
+    [maxPrepMinutes, isArabic],
+  );
+
+  const earliestSlot = useMemo(() => {
+    const now = getQatarDate();
+    return calculateEarliestDeliverySlot(
+      now,
+      startHour * 60 + startMinute,
+      endHour * 60 + endMinute,
+      maxPrepMinutes,
+    );
+    // nowTick keeps current time fresh while screen stays open
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startHour, startMinute, endHour, endMinute, maxPrepMinutes, nowTick]);
+
+  const firstBookableSlot = useMemo(
+    () =>
+      findFirstBookableSlot(
+        earliestSlot,
+        startHour,
+        startMinute,
+        endHour,
+        endMinute,
+        maxPreorderDate,
+      ),
+    [earliestSlot, startHour, startMinute, endHour, endMinute, maxPreorderDate],
+  );
+
+  const isSelectedDateToday = useMemo(() => {
+    if (!selectedDate) return false;
+    const now = getQatarDate();
+    return (
+      selectedDate.getDate() === now.getDate() &&
+      selectedDate.getMonth() === now.getMonth() &&
+      selectedDate.getFullYear() === now.getFullYear()
+    );
+    // nowTick keeps today check fresh across midnight
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedDate, nowTick]);
+
+  const baseHours = useMemo(() => {
     const hours = [];
     for (let h = startHour; h <= endHour; h++) {
-      const validMins = getValidMinutesForHour(
+      const validMins = getWorkingMinutesForHour(
         h,
-        false,
-        0,
-        0,
         startHour,
         startMinute,
         endHour,
         endMinute,
       );
       if (validMins.length > 0) {
-        const suffix = h >= 12 && h < 24 ? 'PM' : 'AM';
-        const display = h === 0 || h === 24 ? 12 : h > 12 ? h - 12 : h;
-        hours.push({ label: `${display}:00 ${suffix}`, value: h });
+        hours.push({ label: formatTime12Hour(h, 0), value: h });
       }
     }
     return hours;
-  }, [startStr, endStr]);
+  }, [startHour, startMinute, endHour, endMinute]);
 
-  const availableHours = useMemo(() => {
-    const { hour: startHour, minute: startMinute } = parseTimeString(
-      startStr,
-      7,
-      0,
-    );
-    const { hour: rawEndHour, minute: endMinute } = parseTimeString(
-      endStr,
-      22,
-      0,
-    );
-    const endHour = rawEndHour === 0 && startHour > 0 ? 24 : rawEndHour;
-
-    if (!isSelectedDateToday) {
-      return baseHours;
-    }
-
+  const hourSlots = useMemo(() => {
+    if (!selectedDate) return [];
     const now = getQatarDate();
     const curHour = now.getHours();
     const curMin = now.getMinutes();
 
-    return baseHours.filter(h => {
-      if (h.value < curHour) return false;
-      const validMins = getValidMinutesForHour(
-        h.value,
-        true,
-        curHour,
-        curMin,
-        startHour,
-        startMinute,
-        endHour,
-        endMinute,
-      );
-      return validMins.length > 0;
-    });
-  }, [baseHours, isSelectedDateToday, startStr, endStr]);
+    return baseHours
+      .map(h => {
+        let workingMins = getWorkingMinutesForHour(
+          h.value,
+          startHour,
+          startMinute,
+          endHour,
+          endMinute,
+        );
+        if (isSelectedDateToday) {
+          if (h.value < curHour) return null;
+          if (h.value === curHour) {
+            workingMins = workingMins.filter(m => m.value > curMin);
+          }
+          if (workingMins.length === 0) return null;
+        }
+        const hasEnabledMinute = workingMins.some(
+          m =>
+            !isTimeSlotDisabled(selectedDate, h.value, m.value, earliestSlot),
+        );
+        return { ...h, disabled: !hasEnabledMinute };
+      })
+      .filter((item): item is { label: string; value: number; disabled: boolean } => item !== null);
+    // nowTick keeps current time fresh
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    baseHours,
+    selectedDate,
+    isSelectedDateToday,
+    startHour,
+    startMinute,
+    endHour,
+    endMinute,
+    earliestSlot,
+    nowTick,
+  ]);
 
-  const availableMinutes = useMemo(() => {
-    if (selectedHour === null) return [];
-    const { hour: startHour, minute: startMinute } = parseTimeString(
-      startStr,
-      7,
-      0,
-    );
-    const { hour: rawEndHour, minute: endMinute } = parseTimeString(
-      endStr,
-      22,
-      0,
-    );
-    const endHour = rawEndHour === 0 && startHour > 0 ? 24 : rawEndHour;
+  const hasAnyEnabledHour = useMemo(
+    () => hourSlots.some(h => !h.disabled),
+    [hourSlots],
+  );
 
+  const minuteSlots = useMemo(() => {
+    if (selectedHour === null || !selectedDate) return [];
     const now = getQatarDate();
     const curHour = now.getHours();
     const curMin = now.getMinutes();
 
-    return getValidMinutesForHour(
+    let workingMins = getWorkingMinutesForHour(
       selectedHour,
-      isSelectedDateToday,
-      curHour,
-      curMin,
       startHour,
       startMinute,
       endHour,
       endMinute,
     );
-  }, [selectedHour, isSelectedDateToday, startStr, endStr]);
+    if (isSelectedDateToday) {
+      if (selectedHour < curHour) return [];
+      if (selectedHour === curHour) {
+        workingMins = workingMins.filter(m => m.value > curMin);
+      }
+    }
+    return workingMins.map(m => ({
+      ...m,
+      disabled: isTimeSlotDisabled(
+        selectedDate,
+        selectedHour,
+        m.value,
+        earliestSlot,
+      ),
+    }));
+    // nowTick keeps current time fresh
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    selectedHour,
+    selectedDate,
+    isSelectedDateToday,
+    startHour,
+    startMinute,
+    endHour,
+    endMinute,
+    earliestSlot,
+    nowTick,
+  ]);
 
   useEffect(() => {
     if (selectedHour !== null) {
-      const exists = availableHours.some(h => h.value === selectedHour);
-      if (!exists) {
+      const slot = hourSlots.find(h => h.value === selectedHour);
+      if (!slot || slot.disabled) {
         setSelectedHour(null);
         setSelectedMinute(null);
       }
     }
-  }, [availableHours, selectedHour]);
+  }, [hourSlots, selectedHour]);
 
   useEffect(() => {
     if (selectedMinute !== null && selectedHour !== null) {
-      const exists = availableMinutes.some(m => m.value === selectedMinute);
-      if (!exists) {
+      const slot = minuteSlots.find(m => m.value === selectedMinute);
+      if (!slot || slot.disabled) {
         setSelectedMinute(null);
       }
     }
-  }, [availableMinutes, selectedMinute, selectedHour]);
+  }, [minuteSlots, selectedMinute, selectedHour]);
 
 
   const monthNames = [
@@ -453,9 +573,7 @@ const CalendarScreen: React.FC<CalendarScreenProps> = ({
 
   const formatSelectedTime = () => {
     if (selectedHour === null || selectedMinute === null) return '—';
-    const suffix = selectedHour >= 12 && selectedHour < 24 ? 'PM' : 'AM';
-    const display = selectedHour === 0 || selectedHour === 24 ? 12 : selectedHour > 12 ? selectedHour - 12 : selectedHour;
-    return `${display}:${String(selectedMinute).padStart(2, '0')} ${suffix}`;
+    return formatTime12Hour(selectedHour, selectedMinute);
   };
 
   const renderCalendarDays = () => {
@@ -776,72 +894,131 @@ const CalendarScreen: React.FC<CalendarScreenProps> = ({
             )}
           </View>
 
-          {loadingWorkingTime ? (
+          {loadingWorkingTime ||
+          (Boolean(customerId) && loadingCart && !cartResponse) ||
+          (loadingProducts && !allProductsData) ? (
             <View style={{ paddingVertical: sh(20), alignItems: 'center' }}>
               <ActivityIndicator size="small" color={colors.primary} />
             </View>
-          ) : availableHours.length === 0 ? (
-            <View style={{ paddingVertical: sh(16), alignItems: 'center' }}>
-              <Text
-                style={{
-                  color: colors.textMuted,
-                  fontSize: fs(13),
-                  fontFamily: colors.fontRegular,
-                  textAlign: 'center',
-                }}
-              >
-                No delivery time slots available for today. Please select a future date.
-              </Text>
-            </View>
           ) : (
             <>
-              {/* Hour selector */}
-              <Text
-                style={[
-                  styles.timeLabel,
-                  { color: colors.textMuted, fontFamily: colors.fontRegular },
-                ]}
-              >
-                Hour
-              </Text>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                style={styles.timeRow}
-              >
-                {availableHours.map(h => {
-                  const active = selectedHour === h.value;
-                  return (
-                    <TouchableOpacity
-                      key={h.value}
+              {maxPrepMinutes > 0 && !!maxPrepDurationLabel && (
+                <View
+                  style={[
+                    styles.prepNoticeBox,
+                    {
+                      backgroundColor: colors.primaryLight,
+                      borderColor: colors.borderSubtle,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.prepNoticeText,
+                      { color: colors.darkBrown, fontFamily: colors.fontMedium },
+                    ]}
+                  >
+                    {t('calendar.maxPrepNotice', {
+                      duration: maxPrepDurationLabel,
+                    })}
+                  </Text>
+                  {firstBookableSlot && (
+                    <Text
                       style={[
-                        styles.timeChip,
-                        {
-                          borderColor: active
-                            ? colors.primary
-                            : colors.borderSubtle,
-                        },
-                        active && { backgroundColor: colors.primary },
+                        styles.prepNoticeSubtext,
+                        { color: colors.primary, fontFamily: colors.fontSemiBold },
                       ]}
-                      onPress={() => setSelectedHour(h.value)}
                     >
-                      <Text
-                        style={[
-                          styles.timeChipText,
-                          {
-                            color: active ? '#FFFFFF' : colors.darkBrown,
-                            fontFamily: active
-                              ? colors.fontSemiBold
-                              : colors.fontRegular,
-                          },
-                        ]}
-                      >
-                        {h.label}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
+                      {t('calendar.earliestAvailable', {
+                        date: formatShortDate(firstBookableSlot.date),
+                        time: formatTime12Hour(
+                          firstBookableSlot.hour,
+                          firstBookableSlot.minute,
+                        ),
+                      })}
+                    </Text>
+                  )}
+                </View>
+              )}
+
+              {/* Hour selector */}
+              {hourSlots.length > 0 && (
+                <>
+                  <Text
+                    style={[
+                      styles.timeLabel,
+                      { color: colors.textMuted, fontFamily: colors.fontRegular },
+                    ]}
+                  >
+                    Hour
+                  </Text>
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    style={styles.timeRow}
+                  >
+                    {hourSlots.map(h => {
+                      const active = !h.disabled && selectedHour === h.value;
+                      return (
+                        <TouchableOpacity
+                          key={h.value}
+                          disabled={h.disabled}
+                          style={[
+                            styles.timeChip,
+                            {
+                              borderColor: active
+                                ? colors.primary
+                                : colors.borderSubtle,
+                            },
+                            h.disabled && [
+                              styles.disabledTimeChip,
+                              {
+                                backgroundColor: colors.surface,
+                                borderColor: colors.borderSubtle,
+                              },
+                            ],
+                            active && { backgroundColor: colors.primary },
+                          ]}
+                          onPress={() => setSelectedHour(h.value)}
+                        >
+                          <Text
+                            style={[
+                              styles.timeChipText,
+                              {
+                                color: h.disabled
+                                  ? colors.textMuted
+                                  : active
+                                  ? '#FFFFFF'
+                                  : colors.darkBrown,
+                                fontFamily: active
+                                  ? colors.fontSemiBold
+                                  : colors.fontRegular,
+                              },
+                            ]}
+                          >
+                            {h.label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+                </>
+              )}
+
+              {!hasAnyEnabledHour && (
+                <View style={{ paddingTop: sh(12), alignItems: 'center' }}>
+                  <Text
+                    style={{
+                      color: colors.textMuted,
+                      fontSize: fs(13),
+                      fontFamily: colors.fontRegular,
+                      textAlign: 'center',
+                    }}
+                  >
+                    {t('calendar.noSlotsForDate')}
+                  </Text>
+                </View>
+              )}
 
               {/* Minute selector — only shown after hour selected */}
               {selectedHour !== null && (
@@ -859,11 +1036,12 @@ const CalendarScreen: React.FC<CalendarScreenProps> = ({
                     Minute
                   </Text>
                   <View style={styles.minuteRow}>
-                    {availableMinutes.map(m => {
-                      const active = selectedMinute === m.value;
+                    {minuteSlots.map(m => {
+                      const active = !m.disabled && selectedMinute === m.value;
                       return (
                         <TouchableOpacity
                           key={m.value}
+                          disabled={m.disabled}
                           style={[
                             styles.minuteChip,
                             {
@@ -871,6 +1049,13 @@ const CalendarScreen: React.FC<CalendarScreenProps> = ({
                                 ? colors.primary
                                 : colors.borderSubtle,
                             },
+                            m.disabled && [
+                              styles.disabledTimeChip,
+                              {
+                                backgroundColor: colors.surface,
+                                borderColor: colors.borderSubtle,
+                              },
+                            ],
                             active && { backgroundColor: colors.primary },
                           ]}
                           onPress={() => setSelectedMinute(m.value)}
@@ -879,7 +1064,11 @@ const CalendarScreen: React.FC<CalendarScreenProps> = ({
                             style={[
                               styles.timeChipText,
                               {
-                                color: active ? '#FFFFFF' : colors.darkBrown,
+                                color: m.disabled
+                                  ? colors.textMuted
+                                  : active
+                                  ? '#FFFFFF'
+                                  : colors.darkBrown,
                                 fontFamily: active
                                   ? colors.fontSemiBold
                                   : colors.fontRegular,
@@ -989,7 +1178,7 @@ const CalendarScreen: React.FC<CalendarScreenProps> = ({
               <View style={styles.conflictDetailRow}>
                 <Text style={[styles.conflictDetailLabel, { color: colors.textMuted }]}>Prep time:</Text>
                 <Text style={[styles.conflictDetailValue, { color: colors.darkBrown || colors.text, fontFamily: colors.fontSemiBold }]}>
-                  {p.preparation_time}
+                  {formatPreparationTimeText(p.preparation_time, isArabic) || p.preparation_time}
                 </Text>
               </View>
               <View style={styles.conflictDetailRow}>
@@ -1137,6 +1326,23 @@ const styles = StyleSheet.create({
   },
   timeChipText: {
     fontSize: fs(13),
+  },
+  disabledTimeChip: {
+    opacity: 0.45,
+  },
+  prepNoticeBox: {
+    borderWidth: 1,
+    borderRadius: sw(10),
+    paddingVertical: sh(8),
+    paddingHorizontal: sw(12),
+    marginBottom: sh(12),
+  },
+  prepNoticeText: {
+    fontSize: fs(12),
+  },
+  prepNoticeSubtext: {
+    fontSize: fs(12),
+    marginTop: sh(2),
   },
   minuteRow: {
     flexDirection: 'row',

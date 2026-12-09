@@ -41,6 +41,8 @@ export interface Product {
   status?: number;
   product_status?: number;
   preparation_time_minutes?: number;
+  preparation_time_value?: number;
+  preparation_time_unit?: string;
   preparation_time_formatted?: string;
   ingredients?: string | null;
   allergens?: string | null;

@@ -15,77 +15,12 @@ import { useTranslation } from 'react-i18next';
 import { useTheme } from '../hooks/useTheme';
 import { fs, sw, sh } from '../utils/responsive';
 import Header from '../components/common/Header';
+import PolicyContent from '../components/common/PolicyContent';
 import { usePrivacyPolicy } from '../hooks/queries';
 
 interface PrivacyPolicyScreenProps {
   onBack: () => void;
 }
-
-const decodeHtmlEntities = (text: string): string => {
-  return text
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&quot;/gi, '"')
-    .replace(/&apos;/gi, "'")
-    .replace(/&#39;/gi, "'")
-    .replace(/&#039;/gi, "'")
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&ldquo;/gi, '“')
-    .replace(/&rdquo;/gi, '”')
-    .replace(/&lsquo;/gi, '‘')
-    .replace(/&rsquo;/gi, '’')
-    .replace(/&ndash;/gi, '–')
-    .replace(/&mdash;/gi, '—')
-    .replace(/&hellip;/gi, '…')
-    .replace(/&#(\d+);/g, (_, dec) => {
-      try {
-        return String.fromCharCode(parseInt(dec, 10));
-      } catch {
-        return _;
-      }
-    })
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => {
-      try {
-        return String.fromCharCode(parseInt(hex, 16));
-      } catch {
-        return _;
-      }
-    });
-};
-
-const parseParagraphs = (htmlOrText?: string | null): string[] => {
-  if (!htmlOrText || typeof htmlOrText !== 'string') return [];
-
-  const trimmed = htmlOrText.trim();
-  if (!trimmed) return [];
-
-  // If content contains HTML tags (e.g. <p>...</p>, <br>, <div>...</div>)
-  if (/<[a-z][\s\S]*>/i.test(trimmed)) {
-    const normalized = trimmed
-      .replace(/<br\s*\/?>/gi, '\n')
-      .replace(/<\/p>/gi, '\n\n')
-      .replace(/<\/div>/gi, '\n\n')
-      .replace(/<\/h[1-6]>/gi, '\n\n')
-      .replace(/<\/li>/gi, '\n');
-
-    const rawParagraphs = normalized.split(/\n+/);
-
-    return rawParagraphs
-      .map(p => {
-        const stripped = p.replace(/<[^>]+>/g, '');
-        const decoded = decodeHtmlEntities(stripped);
-        return decoded.trim();
-      })
-      .filter(p => p.length > 0 && p !== '&nbsp;');
-  }
-
-  // If plain text, split by newlines
-  return trimmed
-    .split(/\n\s*\n/)
-    .map(p => decodeHtmlEntities(p).trim())
-    .filter(p => p.length > 0);
-};
 
 function PrivacyPolicyScreen({ onBack }: PrivacyPolicyScreenProps) {
   const insets = useSafeAreaInsets();
@@ -118,10 +53,7 @@ function PrivacyPolicyScreen({ onBack }: PrivacyPolicyScreenProps) {
     ? arContent || enContent || ''
     : enContent || arContent || '';
 
-  const paragraphs = useMemo(
-    () => parseParagraphs(rawContent),
-    [rawContent],
-  );
+  const hasContent = Boolean(rawContent && rawContent.trim());
 
   return (
     <View style={styles.container}>
@@ -156,7 +88,7 @@ function PrivacyPolicyScreen({ onBack }: PrivacyPolicyScreenProps) {
             </Text>
           </TouchableOpacity>
         </View>
-      ) : paragraphs.length === 0 ? (
+      ) : !hasContent ? (
         <View style={styles.stateContainer}>
           <Text style={styles.emptyText}>
             {isArabic ? 'لا توجد معلومات متاحة' : 'No information available'}
@@ -175,11 +107,7 @@ function PrivacyPolicyScreen({ onBack }: PrivacyPolicyScreenProps) {
             />
           }
         >
-          {paragraphs.map((paragraph, index) => (
-            <Text key={index} style={styles.paragraph}>
-              {paragraph}
-            </Text>
-          ))}
+          <PolicyContent content={rawContent} isArabic={isArabic} />
         </ScrollView>
       )}
     </View>
@@ -234,15 +162,6 @@ const createStyles = (colors: any, insets: any, isArabic: boolean) =>
       paddingHorizontal: sw(20),
       paddingTop: sh(16),
       paddingBottom: insets.bottom + sh(24),
-    },
-    paragraph: {
-      fontSize: fs(14),
-      fontFamily: colors.fontRegular || 'Manrope-Regular',
-      color: colors.text,
-      lineHeight: fs(24),
-      textAlign: isArabic ? 'right' : 'left',
-      writingDirection: isArabic ? 'rtl' : 'ltr',
-      marginBottom: sh(16),
     },
   });
 

@@ -33,6 +33,13 @@ export const isDepartmentImageReady = (imagePath?: string | null): boolean => {
   return full ? completedDepartmentUrls.has(full) : false;
 };
 
+export const markDepartmentImageReady = (imagePath?: string | null): void => {
+  const full = getFullImageUrl(imagePath);
+  if (full) {
+    completedDepartmentUrls.add(full);
+  }
+};
+
 /**
  * Normalizes an image path to a full URI and ensures exact URL matching
  * between prefetch cache keys and component render sources.
@@ -138,34 +145,37 @@ export const prefetchOffersImages = (offers: Offer[]): void => {
 };
 
 /**
- * Prefetches all department images sequentially in the background.
- * Department images can be very large raw camera uploads (20MB+), so they are fetched
- * sequentially after lighter API/product requests to avoid monopolizing bandwidth.
+ * Prefetches department images in parallel so visible and off-screen items load quickly.
  */
 export const prefetchDepartmentsImages = (departments: Department[]): void => {
   if (!departments || departments.length === 0) return;
-  const urls = departments.map(d => d.image).filter(Boolean);
-  const validUrls = urls
-    .map(url => getFullImageUrl(url))
+  const validUrls = departments
+    .map(d => getFullImageUrl(d.image))
     .filter((url): url is string => Boolean(url && !prefetchedUrls.has(url)));
 
   if (validUrls.length === 0) return;
   validUrls.forEach(url => prefetchedUrls.add(url));
 
-  const processDepartmentsSequentially = async () => {
-    // Yield so lighter product, category, and API requests finish first
-    await new Promise<void>(resolve => setTimeout(() => resolve(), 500));
-    for (const url of validUrls) {
-      try {
-        await Image.prefetch(url);
-      } catch {
-        // Still allow rendering fallback if prefetch rejects
-      }
+  const prefetchSingle = async (url: string) => {
+    try {
+      await Image.prefetch(url);
       completedDepartmentUrls.add(url);
       notifyDepartmentImageReady();
-      await new Promise<void>(resolve => setTimeout(() => resolve(), 100));
+    } catch {
+      // ignore prefetch errors; Image component will attempt/handle errors directly
     }
   };
 
-  processDepartmentsSequentially().catch(() => {});
+  const highPriority = validUrls.slice(0, 6);
+  const background = validUrls.slice(6);
+
+  Promise.allSettled(highPriority.map(prefetchSingle))
+    .then(async () => {
+      const batchSize = 4;
+      for (let i = 0; i < background.length; i += batchSize) {
+        const batch = background.slice(i, i + batchSize);
+        await Promise.allSettled(batch.map(prefetchSingle));
+      }
+    })
+    .catch(() => {});
 };

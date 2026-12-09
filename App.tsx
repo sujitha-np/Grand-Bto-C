@@ -34,6 +34,7 @@ import ResetPasswordScreen from './src/screens/ResetPasswordScreen';
 import ForgotPasswordScreen from './src/screens/ForgotPasswordScreen';
 import FeedbackScreen from './src/screens/FeedbackScreen';
 import OrderHistoryScreen from './src/screens/OrderHistoryScreen';
+import OrderHistoryDetailScreen from './src/screens/OrderHistoryDetailScreen';
 import AboutScreen from './src/screens/AboutScreen';
 import HelpScreen from './src/screens/HelpScreen';
 import LoyaltyPointsScreen from './src/screens/LoyaltyPointsScreen';
@@ -314,6 +315,7 @@ function AppContent() {
   if (screen === 'settings') {
     return (
       <SettingsScreen
+        customerId={customerId ? String(customerId) : undefined}
         onBack={() => setScreen('welcome')}
         onTerms={() => setScreen('terms')}
         onPrivacy={() => setScreen('privacy')}
@@ -434,8 +436,11 @@ function MainApp({ onLogout, customerId }: { onLogout: () => void; customerId: n
   const [selectedPromoCode, setSelectedPromoCode] = useState<string>('');
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [previousSubScreen, setPreviousSubScreen] = useState<string | null>(null);
+  const [savedAddressOrigin, setSavedAddressOrigin] = useState<'calendar' | 'settings'>('calendar');
   const [selectedOrderForHistory, setSelectedOrderForHistory] = useState<Order | undefined>(undefined);
   const [orderHistorySelectedDate, setOrderHistorySelectedDate] = useState<string | undefined>(undefined);
+  const [selectedOrderForDetail, setSelectedOrderForDetail] = useState<Order | null>(null);
+  const [orderDetailBackTarget, setOrderDetailBackTarget] = useState<'orderHistory' | null>(null);
   const [selectedOffer, setSelectedOffer] = useState<{
     offerId: number;
     offerName: string;
@@ -451,6 +456,12 @@ function MainApp({ onLogout, customerId }: { onLogout: () => void; customerId: n
 
   useEffect(() => {
     const handleBackPress = () => {
+      if (subScreen === 'orderHistoryDetail') {
+        setSelectedOrderForDetail(null);
+        setSubScreen(orderDetailBackTarget);
+        setOrderDetailBackTarget(null);
+        return true;
+      }
       if (subScreen === 'orderHistory') {
         setSelectedOrderForHistory(undefined);
         setOrderHistorySelectedDate(undefined);
@@ -499,7 +510,8 @@ function MainApp({ onLogout, customerId }: { onLogout: () => void; customerId: n
       }
       if (subScreen === 'productDetail') {
         setSelectedProduct(null);
-        setSubScreen(null);
+        setSubScreen(previousSubScreen || null);
+        setPreviousSubScreen(null);
         return true;
       }
       if (subScreen === 'calendar') {
@@ -507,7 +519,7 @@ function MainApp({ onLogout, customerId }: { onLogout: () => void; customerId: n
         return true;
       }
       if (subScreen === 'savedAddress') {
-        setSubScreen('calendar');
+        setSubScreen(savedAddressOrigin);
         return true;
       }
       if (subScreen === 'newAddress') {
@@ -516,6 +528,7 @@ function MainApp({ onLogout, customerId }: { onLogout: () => void; customerId: n
         return true;
       }
       if (subScreen === 'checkout') {
+        setSelectedPromoCode('');
         setSubScreen('savedAddress');
         return true;
       }
@@ -534,7 +547,7 @@ function MainApp({ onLogout, customerId }: { onLogout: () => void; customerId: n
     );
 
     return () => subscription.remove();
-  }, [subScreen, selectedAddress, activeTab]);
+  }, [subScreen, selectedAddress, activeTab, savedAddressOrigin, orderDetailBackTarget, previousSubScreen]);
 
   if (subScreen === 'accountInfo') {
     return <AccountInfoScreen onBack={() => setSubScreen(null)} />;
@@ -547,8 +560,12 @@ function MainApp({ onLogout, customerId }: { onLogout: () => void; customerId: n
   if (subScreen === 'settings') {
     return (
       <SettingsScreen
+        customerId={customerId ? String(customerId) : undefined}
         onBack={() => setSubScreen(null)}
-        onNavigateToAddresses={() => setSubScreen('savedAddress')}
+        onNavigateToAddresses={() => {
+          setSavedAddressOrigin('settings');
+          setSubScreen('savedAddress');
+        }}
         onTerms={() => setSubScreen('terms')}
         onPrivacy={() => setSubScreen('privacy')}
         onRefundPolicy={() => setSubScreen('refund')}
@@ -593,9 +610,37 @@ function MainApp({ onLogout, customerId }: { onLogout: () => void; customerId: n
     return <FeedbackScreen onBack={() => setSubScreen(null)} />;
   }
 
+  if (subScreen === 'orderHistoryDetail' && selectedOrderForDetail) {
+    return (
+      <OrderHistoryDetailScreen
+        order={selectedOrderForDetail}
+        customerId={customerId ? String(customerId) : undefined}
+        onBack={() => {
+          setSelectedOrderForDetail(null);
+          setSubScreen(orderDetailBackTarget);
+          setOrderDetailBackTarget(null);
+        }}
+        onShowProductDetail={product => {
+          setSelectedProduct(product);
+          setPreviousSubScreen('orderHistoryDetail');
+          setSubScreen('productDetail');
+        }}
+      />
+    );
+  }
+
   if (subScreen === 'orderHistory') {
+    const rawDate =
+      orderHistorySelectedDate ||
+      selectedOrderForHistory?.order_date ||
+      selectedOrderForHistory?.created_at;
+    const orderDate = rawDate
+      ? rawDate.split(' ')[0].split('T')[0]
+      : undefined;
+
     return (
       <OrderHistoryScreen
+        customerId={customerId ? String(customerId) : undefined}
         onBack={() => {
           setSelectedOrderForHistory(undefined);
           setOrderHistorySelectedDate(undefined);
@@ -603,11 +648,12 @@ function MainApp({ onLogout, customerId }: { onLogout: () => void; customerId: n
         }}
         initialOrder={selectedOrderForHistory}
         initialOrderId={selectedOrderForHistory?.id}
-        initialDate={
-          orderHistorySelectedDate ||
-          selectedOrderForHistory?.order_date?.split(' ')[0] ||
-          selectedOrderForHistory?.created_at?.split('T')[0]
-        }
+        initialDate={orderDate}
+        onSelectOrder={order => {
+          setSelectedOrderForDetail(order);
+          setOrderDetailBackTarget('orderHistory');
+          setSubScreen('orderHistoryDetail');
+        }}
         onShowProductDetail={product => {
           setSelectedProduct(product);
           setPreviousSubScreen('orderHistory');
@@ -708,12 +754,18 @@ function MainApp({ onLogout, customerId }: { onLogout: () => void; customerId: n
   }
 
   if (subScreen === 'coupons') {
-    return <CouponScreen onBack={() => setSubScreen(null)} />;
+    return (
+      <CouponScreen
+        customerId={customerId ? String(customerId) : undefined}
+        onBack={() => setSubScreen(null)}
+      />
+    );
   }
 
   if (subScreen === 'promoCodes') {
     return (
       <PromoCodesScreen
+        customerId={customerId ? String(customerId) : undefined}
         onBack={() => setSubScreen('checkout')}
         onSelectPromo={code => {
           setSelectedPromoCode(code);
@@ -772,6 +824,7 @@ function MainApp({ onLogout, customerId }: { onLogout: () => void; customerId: n
         customerId={customerId ? String(customerId) : undefined}
         onCheckout={selectedDate => {
           setSelectedDeliveryDate(selectedDate);
+          setSavedAddressOrigin('calendar');
           setSubScreen('savedAddress');
         }}
       />
@@ -781,7 +834,7 @@ function MainApp({ onLogout, customerId }: { onLogout: () => void; customerId: n
   if (subScreen === 'savedAddress') {
     return (
       <SavedAddressScreen
-        onBack={() => setSubScreen('calendar')}
+        onBack={() => setSubScreen(savedAddressOrigin)}
         totalAmount={cartTotal}
         selectedDate={selectedDeliveryDate}
         selectedAddress={selectedAddress}
@@ -793,10 +846,15 @@ function MainApp({ onLogout, customerId }: { onLogout: () => void; customerId: n
           setEditAddress(address);
           setSubScreen('newAddress');
         }}
-        onProceedToCheckout={address => {
-          setSelectedAddress(address);
-          setSubScreen('checkout');
-        }}
+        onProceedToCheckout={
+          savedAddressOrigin === 'calendar'
+            ? address => {
+                setSelectedPromoCode('');
+                setSelectedAddress(address);
+                setSubScreen('checkout');
+              }
+            : undefined
+        }
       />
     );
   }
@@ -829,17 +887,23 @@ function MainApp({ onLogout, customerId }: { onLogout: () => void; customerId: n
 
     return (
       <CheckoutScreen
-        onBack={() => setSubScreen('savedAddress')}
+        onBack={() => {
+          setSelectedPromoCode('');
+          setSubScreen('savedAddress');
+        }}
         selectedAddress={selectedAddress}
         cartId={cartIdForCheckout}
         preorderDate={selectedDeliveryDate}
         onViewAllPromos={() => setSubScreen('promoCodes')}
         preFilledPromoCode={selectedPromoCode}
+        onClearPromoCode={() => setSelectedPromoCode('')}
         onGoToHome={() => {
+          setSelectedPromoCode('');
           setSubScreen(null);
           setActiveTab('home');
         }}
         onGoToOrders={(preorderDate) => {
+          setSelectedPromoCode('');
           if (preorderDate) {
             setOrdersSelectedDate(preorderDate);
           }
@@ -888,14 +952,21 @@ function MainApp({ onLogout, customerId }: { onLogout: () => void; customerId: n
         )}
         {activeTab === 'orders' && (
           <OrdersScreen
+            customerId={customerId ? String(customerId) : undefined}
             initialDate={ordersSelectedDate}
-            onClearInitialDate={() => setOrdersSelectedDate(undefined)}
+            onDateChange={date => setOrdersSelectedDate(date || undefined)}
             onShowOrderHistory={order => {
-              const orderDate =
-                order?.order_date?.split(' ')[0] ||
-                order?.created_at?.split('T')[0] ||
-                ordersSelectedDate;
-              setSelectedOrderForHistory(order);
+              if (order) {
+                setSelectedOrderForDetail(order);
+                setOrderDetailBackTarget(null);
+                setSubScreen('orderHistoryDetail');
+                return;
+              }
+              const rawDate = ordersSelectedDate;
+              const orderDate = rawDate
+                ? rawDate.split(' ')[0].split('T')[0]
+                : undefined;
+              setSelectedOrderForHistory(undefined);
               setOrderHistorySelectedDate(orderDate);
               setSubScreen('orderHistory');
             }}
@@ -958,7 +1029,10 @@ function MainApp({ onLogout, customerId }: { onLogout: () => void; customerId: n
           icon={require('./src/assets/images/order.png')}
           activeIcon={require('./src/assets/images/order_active.png')}
           isActive={activeTab === 'orders'}
-          onPress={() => setActiveTab('orders')}
+          onPress={() => {
+            setOrdersSelectedDate(undefined);
+            setActiveTab('orders');
+          }}
           colors={colors}
         />
         <TabItem

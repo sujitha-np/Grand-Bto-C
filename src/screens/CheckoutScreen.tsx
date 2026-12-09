@@ -46,6 +46,7 @@ interface CheckoutScreenProps {
   preorderDate: string;
   onViewAllPromos: () => void;
   preFilledPromoCode?: string;
+  onClearPromoCode?: () => void;
   onOrderPlaced?: () => void;
   onGoToHome?: () => void;
   onGoToOrders?: (preorderDate?: string) => void;
@@ -58,6 +59,7 @@ const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
   preorderDate,
   onViewAllPromos,
   preFilledPromoCode,
+  onClearPromoCode,
   onOrderPlaced,
   onGoToHome,
   onGoToOrders,
@@ -67,6 +69,14 @@ const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
   const styles = useMemo(() => createStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
+
+  const invalidatePostOrderQueries = () => {
+    queryClient.invalidateQueries({ queryKey: ['cart'] });
+    queryClient.invalidateQueries({ queryKey: ['orders'] });
+    queryClient.invalidateQueries({ queryKey: ['loyaltyPoints'] });
+    queryClient.removeQueries({ queryKey: ['promocodes'] });
+    queryClient.invalidateQueries({ queryKey: ['promocodes'] });
+  };
 
   const [customerId, setCustomerId] = useState<string | undefined>(undefined);
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'online'>('cash');
@@ -293,11 +303,13 @@ const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
           text1: 'Order Placed',
           text2: 'Your order has been placed successfully!',
         });
-        queryClient.invalidateQueries({ queryKey: ['cart'] });
-        queryClient.invalidateQueries({ queryKey: ['orders'] });
-        queryClient.invalidateQueries({ queryKey: ['loyaltyPoints'] });
+        invalidatePostOrderQueries();
         
         clearSpecialRequestData();
+        setAppliedPromoCode('');
+        setPromoDiscount(0);
+        setDiscountedTotal(null);
+        onClearPromoCode?.();
 
         setCreatedOrderId(null);
         setCreatedOrderUniqueId(null);
@@ -426,11 +438,13 @@ const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
               rawUniqueId,
             );
           } else {
-            queryClient.invalidateQueries({ queryKey: ['cart'] });
-            queryClient.invalidateQueries({ queryKey: ['orders'] });
-            queryClient.invalidateQueries({ queryKey: ['loyaltyPoints'] });
+            invalidatePostOrderQueries();
             
             clearSpecialRequestData();
+            setAppliedPromoCode('');
+            setPromoDiscount(0);
+            setDiscountedTotal(null);
+            onClearPromoCode?.();
 
             Toast.show({
               type: 'success',
@@ -476,12 +490,122 @@ const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
 
     const injectedScript = `
       (function() {
-        try {
-          var meta = document.createElement('meta');
-          meta.name = 'viewport';
-          meta.content = 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no';
-          document.getElementsByTagName('head')[0].appendChild(meta);
-        } catch(e) {}
+        var logoUrl = "https://grandbakeryb2c.preview.gingertechnologies.app/assets/images/brand/logo.png";
+
+        function applyPaymentStyles() {
+          try {
+            // 1. Ensure viewport meta tag exists
+            if (!document.querySelector('meta[name="viewport"]')) {
+              var meta = document.createElement('meta');
+              meta.name = 'viewport';
+              meta.content = 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no';
+              if (document.head) document.head.appendChild(meta);
+            }
+
+            // 2. Inject CSS rules for merchant header, logo, and text truncation fixes
+            if (!document.getElementById('custom-payment-page-fixes')) {
+              var style = document.createElement('style');
+              style.id = 'custom-payment-page-fixes';
+              style.innerHTML = \`
+                * {
+                  word-break: normal !important;
+                  word-wrap: normal !important;
+                  overflow-wrap: normal !important;
+                  hyphens: none !important;
+                  -webkit-hyphens: none !important;
+                }
+                /* Prevent text truncation or premature clipping in header and titles */
+                .merchant-name, .merchant-title, .header-title, [class*="merchant"], [class*="title"], [class*="name"], [class*="header"] {
+                  word-break: keep-all !important;
+                  overflow-wrap: normal !important;
+                  white-space: normal !important;
+                  text-overflow: clip !important;
+                  max-width: none !important;
+                  overflow: visible !important;
+                }
+                /* Ensure logo image / placeholder has adequate dimensions and is visible */
+                img[src*="logo"], [class*="logo"] img, .merchant-logo, .brand-logo, [class*="logo"] {
+                  max-width: 140px !important;
+                  max-height: 80px !important;
+                  object-fit: contain !important;
+                }
+              \`;
+              if (document.head) document.head.appendChild(style);
+            }
+
+            // 3. Fix broken or missing logo images and placeholders
+            var imgs = document.querySelectorAll('img, svg, [class*="logo"], [class*="image"], [class*="avatar"]');
+            imgs.forEach(function(el) {
+              if (el.tagName && el.tagName.toLowerCase() === 'img') {
+                var src = (el.getAttribute('src') || '').toLowerCase();
+                var alt = (el.getAttribute('alt') || '').toLowerCase();
+                var cls = (el.className || '').toLowerCase();
+                var parentCls = (el.parentElement && el.parentElement.className || '').toLowerCase();
+                var isLogo = !src || src.includes('logo') || alt.includes('logo') || alt.includes('baker') || cls.includes('logo') || parentCls.includes('logo');
+
+                if (isLogo) {
+                  if (!el.src || el.complete && (el.naturalWidth === 0 || el.naturalHeight === 0)) {
+                    el.src = logoUrl;
+                  }
+                  el.onerror = function() {
+                    this.onerror = null;
+                    this.src = logoUrl;
+                  };
+                }
+              }
+            });
+
+            // 4. Also inspect image placeholder boxes (e.g., SVG/div placeholder displayed before image loads)
+            var placeholders = document.querySelectorAll('[class*="placeholder"], [class*="thumbnail"], [class*="avatar"], [class*="logo"]');
+            placeholders.forEach(function(el) {
+              var text = (el.innerText || '').toLowerCase();
+              if (el.tagName.toLowerCase() !== 'img' && (text.length === 0 || text.includes('logo') || text.includes('baker'))) {
+                var existingImg = el.querySelector('img');
+                if (!existingImg) {
+                  var newImg = document.createElement('img');
+                  newImg.src = logoUrl;
+                  newImg.style.width = '100%';
+                  newImg.style.height = '100%';
+                  newImg.style.objectFit = 'contain';
+                  newImg.style.display = 'block';
+                  el.innerHTML = '';
+                  el.appendChild(newImg);
+                } else if (!existingImg.src || existingImg.complete && existingImg.naturalWidth === 0) {
+                  existingImg.src = logoUrl;
+                }
+              }
+            });
+
+            // 5. Fix truncated text: "Grand Central Baker" -> "Grand Central Bakery" & "Bake ry" -> "Bakery"
+            var textNodes = document.querySelectorAll('h1, h2, h3, h4, h5, span, p, div, a, label');
+            for (var i = 0; i < textNodes.length; i++) {
+              var node = textNodes[i];
+              if (node.children.length === 0 && node.innerText) {
+                var raw = node.innerText;
+                if (/Grand\\s+Central\\s+Baker(?!y)/i.test(raw)) {
+                  node.innerText = raw.replace(/Grand\\s+Central\\s+Baker(?!y)/gi, 'Grand Central Bakery');
+                  node.style.whiteSpace = 'nowrap';
+                  node.style.overflow = 'visible';
+                } else if (/Bake\\s+ry/i.test(raw)) {
+                  node.innerText = raw.replace(/Bake\\s+ry/gi, 'Bakery');
+                  node.style.whiteSpace = 'nowrap';
+                  node.style.overflow = 'visible';
+                }
+              }
+            }
+          } catch(e) {}
+        }
+
+        applyPaymentStyles();
+        if (document.readyState === 'loading') {
+          document.addEventListener('DOMContentLoaded', applyPaymentStyles);
+        }
+        var count = 0;
+        var interval = setInterval(function() {
+          applyPaymentStyles();
+          count++;
+          if (count > 30) clearInterval(interval);
+        }, 400);
         true;
       })();
     `;
@@ -499,11 +623,13 @@ const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
         text1: 'Order Placed',
         text2: 'Your order has been placed successfully!',
       });
-      queryClient.invalidateQueries({ queryKey: ['cart'] });
-      queryClient.invalidateQueries({ queryKey: ['orders'] });
-      queryClient.invalidateQueries({ queryKey: ['loyaltyPoints'] });
+      invalidatePostOrderQueries();
 
       clearSpecialRequestData();
+      setAppliedPromoCode('');
+      setPromoDiscount(0);
+      setDiscountedTotal(null);
+      onClearPromoCode?.();
 
       const displayId =
         uniqueId ||
@@ -661,6 +787,8 @@ const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
           key={webViewKey}
           style={{ flex: 1 }}
           source={{ uri: paymentUrl }}
+          injectedJavaScript={injectedScript}
+          injectedJavaScriptBeforeContentLoaded={injectedScript}
           userAgent={
             Platform.OS === 'ios'
               ? 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1'
@@ -685,6 +813,11 @@ const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
           onLoadEnd={() => {
             console.log('🌐 [WebView] onLoadEnd for URL:', currentUrlRef.current);
             setPaymentLoading(false);
+
+            if (webViewRef.current) {
+              webViewRef.current.injectJavaScript(injectedScript);
+            }
+
             const currentUrl = currentUrlRef.current;
             const isCallback =
               (currentUrl.includes('/success') || currentUrl.includes('success=true') || currentUrl.includes('/callback')) &&
@@ -841,7 +974,12 @@ const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
             ) : null}
             <Text style={[styles.addressText, { color: colors.textMuted }]}>
               {[
-                selectedAddress.apartment,
+                selectedAddress.apartment || selectedAddress.flat
+                  ? `${t('orderHistory.apartment')}: ${selectedAddress.apartment || selectedAddress.flat}`
+                  : '',
+                selectedAddress.floor
+                  ? `${t('orderHistory.floor')}: ${selectedAddress.floor}`
+                  : '',
                 selectedAddress.building,
                 selectedAddress.street,
                 selectedAddress.zone,
@@ -914,12 +1052,21 @@ const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
             onViewAll={onViewAllPromos}
             preFilledCode={preFilledPromoCode}
             onApply={code => {
+              const trimmed = (code || '').trim();
+              if (!trimmed) {
+                Toast.show({
+                  type: 'error',
+                  text1: t('checkout.promoCode', 'Promo Code'),
+                  text2: t('checkout.promoCodeRequired', 'Please enter a promo code'),
+                });
+                return;
+              }
               if (customerId) {
                 applyPromocode(
                   {
                     grandTotal: totalAmount,
                     customerId,
-                    promoCode: code,
+                    promoCode: trimmed,
                     cartId,
                   },
                   {

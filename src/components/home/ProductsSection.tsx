@@ -18,6 +18,7 @@ import {
   useCart,
 } from '../../hooks/queries';
 import { getCachedCustomerId } from '../../utils/authStorage';
+import { formatPreparationTime } from '../../utils/preparationTime';
 import { AppImage } from '../common';
 
 import { Images } from '../../assets/images';
@@ -164,16 +165,18 @@ export const ProductCard = React.memo(
                 product.department?.name_ar ||
                 'Category'}
           </Text>
-          {(product.preparation_time_formatted ||
-            product.preparation_time_minutes) && (
-            <View style={styles.preparationTimeRow}>
-              <Text style={styles.timerIcon}>⏱</Text>
-              <Text style={styles.preparationTimeText}>
-                {product.preparation_time_formatted ||
-                  `${product.preparation_time_minutes} mins`}
-              </Text>
-            </View>
-          )}
+          {(() => {
+            const preparationTimeLabel = formatPreparationTime(product, isArabic);
+            if (!preparationTimeLabel) return null;
+            return (
+              <View style={styles.preparationTimeRow}>
+                <Text style={styles.timerIcon}>⏱</Text>
+                <Text style={styles.preparationTimeText}>
+                  {preparationTimeLabel}
+                </Text>
+              </View>
+            );
+          })()}
           <View style={styles.priceRow}>
             <View style={styles.priceWrapper}>{priceContent}</View>
             <TouchableOpacity

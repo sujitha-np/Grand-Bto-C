@@ -30,6 +30,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Images } from '../assets/images';
 import { AppImage } from '../components/common';
 import { prefetchProductsImages } from '../utils/imagePrefetch';
+import { formatPreparationTime } from '../utils/preparationTime';
 
 interface CategoryProductsScreenProps {
   categoryId: number;
@@ -268,16 +269,18 @@ function CategoryProductsScreen({
               : item.department?.name_en || item.department?.name_ar || 'Category'}
           </Text>
 
-          {(item.preparation_time_formatted ||
-            item.preparation_time_minutes) && (
-            <View style={styles.preparationTimeRow}>
-              <Text style={styles.timerIcon}>⏱</Text>
-              <Text style={styles.preparationTimeText}>
-                {item.preparation_time_formatted ||
-                  `${item.preparation_time_minutes} mins`}
-              </Text>
-            </View>
-          )}
+          {(() => {
+            const preparationTimeLabel = formatPreparationTime(item, isArabic);
+            if (!preparationTimeLabel) return null;
+            return (
+              <View style={styles.preparationTimeRow}>
+                <Text style={styles.timerIcon}>⏱</Text>
+                <Text style={styles.preparationTimeText}>
+                  {preparationTimeLabel}
+                </Text>
+              </View>
+            );
+          })()}
 
           <View style={styles.priceRow}>
             <View style={styles.priceWrapper}>

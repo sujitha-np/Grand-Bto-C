@@ -15,6 +15,7 @@ import { useTheme } from '../hooks/useTheme';
 import { fs, sw, sh } from '../utils/responsive';
 import { BASE_URL } from '../constants/api';
 import { ProductDetail } from '../services/api/product';
+import { formatPreparationTime } from '../utils/preparationTime';
 import { Images } from '../assets/images';
 import { AppImage } from '../components/common';
 import {
@@ -359,19 +360,23 @@ function ProductDetailScreen({
           })()}
 
         {/* Preparation Time */}
-        {product.preparation_time_formatted && (
-          <View style={styles.timeContainer}>
-            <Text style={[styles.timeIcon, { color: colors.primary }]}>⏱</Text>
-            <Text
-              style={[
-                styles.timeText,
-                { color: colors.primary, fontFamily: colors.fontMedium },
-              ]}
-            >
-              {product.preparation_time_formatted}
-            </Text>
-          </View>
-        )}
+        {(() => {
+          const preparationTimeLabel = formatPreparationTime(product, isArabic);
+          if (!preparationTimeLabel) return null;
+          return (
+            <View style={styles.timeContainer}>
+              <Text style={[styles.timeIcon, { color: colors.primary }]}>⏱</Text>
+              <Text
+                style={[
+                  styles.timeText,
+                  { color: colors.primary, fontFamily: colors.fontMedium },
+                ]}
+              >
+                {preparationTimeLabel}
+              </Text>
+            </View>
+          );
+        })()}
 
         {/* Ingredients */}
         {ingredientsCount > 0 && (

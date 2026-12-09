@@ -8,7 +8,9 @@ import {
   Image,
   TouchableOpacity,
   ActivityIndicator,
+  Alert,
 } from 'react-native';
+import Toast from 'react-native-toast-message';
 import { useTranslation } from 'react-i18next';
 import { useTheme } from '../hooks/useTheme';
 import { fs, sw, sh } from '../utils/responsive';
@@ -17,6 +19,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Images } from '../assets/images';
 import {
   useCustomerProfile,
+  useDeleteAccount,
   useLoyaltyPoints,
   usePromocodes,
 } from '../hooks/queries';
@@ -67,13 +70,14 @@ function AccountScreen({
   const { data: profileData, isLoading: profileLoading } =
     useCustomerProfile(customerId);
   const profile = profileData?.data;
+  const deleteAccountMutation = useDeleteAccount();
 
   // Fetch loyalty points
   const { data: loyaltyData } = useLoyaltyPoints(customerId);
   const loyaltyPoints = loyaltyData?.data?.total_loyalty_points || 0;
 
   // Fetch promocodes
-  const { data: promocodeData } = usePromocodes();
+  const { data: promocodeData } = usePromocodes(customerId);
   const promocodes = promocodeData?.data || [];
 
   // Count non-expired coupons
@@ -139,6 +143,58 @@ function AccountScreen({
     } catch (e) {
       console.error('Logout error', e);
     }
+  };
+
+  const confirmDeleteAccount = async () => {
+    const effectiveId =
+      customerId || (await AsyncStorage.getItem('customerId')) || '';
+    if (!effectiveId) {
+      Toast.show({
+        type: 'error',
+        text1: 'Error',
+        text2: t('account.deleteAccountError'),
+      });
+      return;
+    }
+
+    try {
+      const res = await deleteAccountMutation.mutateAsync(effectiveId);
+      Toast.show({
+        type: 'success',
+        text1: t('account.deleteAccountTitle'),
+        text2: res?.message || t('account.deleteAccountSuccess'),
+      });
+      await clearAuthCredentials();
+      onLogout();
+    } catch (error: any) {
+      Toast.show({
+        type: 'error',
+        text1: 'Error',
+        text2: error?.message || t('account.deleteAccountError'),
+      });
+    }
+  };
+
+  const handleDeleteAccount = () => {
+    if (deleteAccountMutation.isPending) return;
+    Alert.alert(
+      t('account.deleteAccountTitle'),
+      t('account.deleteAccountConfirm'),
+      [
+        {
+          text: t('settings.cancel'),
+          style: 'cancel',
+        },
+        {
+          text: t('account.deleteAccountConfirmBtn'),
+          style: 'destructive',
+          onPress: () => {
+            confirmDeleteAccount();
+          },
+        },
+      ],
+      { cancelable: true },
+    );
   };
 
   return (
@@ -283,6 +339,29 @@ function AccountScreen({
             resizeMode="contain"
           />
           <Text style={styles.logoutText}>{t('account.logout')}</Text>
+        </TouchableOpacity>
+
+        {/* Delete account button */}
+        <TouchableOpacity
+          style={styles.deleteAccountButton}
+          onPress={handleDeleteAccount}
+          disabled={deleteAccountMutation.isPending}
+          activeOpacity={0.7}
+        >
+          {deleteAccountMutation.isPending ? (
+            <ActivityIndicator size="small" color="#E04141" />
+          ) : (
+            <>
+              <Image
+                source={Images.trash}
+                style={styles.deleteAccountIcon}
+                resizeMode="contain"
+              />
+              <Text style={styles.deleteAccountText}>
+                {t('account.deleteAccount')}
+              </Text>
+            </>
+          )}
         </TouchableOpacity>
       </ScrollView>
     </View>
@@ -444,7 +523,7 @@ const createStyles = (colors: any, insets: any) =>
       alignItems: 'center',
       justifyContent: 'center',
       marginTop: sh(40),
-      marginBottom: sh(40),
+      marginBottom: sh(16),
     },
     logoutIcon: {
       width: sw(20),
@@ -452,6 +531,24 @@ const createStyles = (colors: any, insets: any) =>
       marginRight: sw(8),
     },
     logoutText: {
+      fontSize: fs(14),
+      color: '#E04141',
+      fontFamily: 'Manrope-Medium',
+    },
+    deleteAccountButton: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginBottom: sh(40),
+      paddingVertical: sh(8),
+    },
+    deleteAccountIcon: {
+      width: sw(18),
+      height: sw(18),
+      marginRight: sw(8),
+      tintColor: '#E04141',
+    },
+    deleteAccountText: {
       fontSize: fs(14),
       color: '#E04141',
       fontFamily: 'Manrope-Medium',

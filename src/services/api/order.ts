@@ -26,21 +26,45 @@ export interface OrderItem {
   product: OrderProduct;
 }
 
+export interface OrderDeliveryAddress {
+  type?: string | null;
+  address_id?: number | null;
+  address_type?: string | null;
+  address_label?: string | null;
+  name?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  zone?: string | null;
+  street?: string | null;
+  building?: string | null;
+  floor?: string | null;
+  apartment?: string | null;
+  additional_directions?: string | null;
+}
+
 export interface Order {
   id: number;
   unique_id: string;
   order_date: string;
   sub_total: string;
   discount: string;
+  promo_code?: string | null;
+  loyalty_discount?: string | null;
+  loyalty_points_redeemed?: number | null;
   tax: string;
   shipping_charge: string;
   grand_total: string;
+  allowance_amount?: string | number | null;
   payment_type: number;
   payment_status: number;
   payment_status_text: string;
   tracking_status: number;
   tracking_status_text: string;
   payment_mode: string;
+  delivery_address?: OrderDeliveryAddress | null;
+  delivery_date?: string | null;
+  special_requests?: string | null;
+  special_request_image?: string | null;
   items: OrderItem[];
   created_at: string;
   formatted_date: string;
@@ -70,12 +94,50 @@ export interface OrderHistoryResponse {
   message?: string;
 }
 
+export interface ActiveOrdersResponse {
+  success: boolean;
+  data: {
+    total_orders: number;
+    orders: Order[];
+  };
+  message?: string;
+}
+
+const getOrderHeaders = async () => {
+  const token = await getAuthToken();
+  return {
+    Accept: 'application/json',
+    Authorization: `bearer ${token}`,
+    bearer: `${token}`,
+    token: `${token}`,
+  };
+};
+
 export const orderService = {
+  getActiveOrders: async (customerId: string): Promise<ActiveOrdersResponse> => {
+    const headers = await getOrderHeaders();
+    const response = await fetch(
+      `${BASE_URL}/api/customer/orders/active/${customerId}`,
+      {
+        method: 'GET',
+        headers,
+      },
+    );
+
+    const data = await response.json();
+
+    if (!response.ok || !data.success) {
+      throw new Error(data?.message || 'Failed to fetch active orders');
+    }
+
+    return data;
+  },
+
   getOrdersByDate: async (
     customerId: string,
     orderDate: string,
   ): Promise<OrdersResponse> => {
-    const token = await getAuthToken();
+    const headers = await getOrderHeaders();
 
     const formData = new FormData();
     formData.append('customer_id', customerId);
@@ -83,12 +145,7 @@ export const orderService = {
 
     const response = await fetch(`${BASE_URL}/api/customer/orders/history`, {
       method: 'POST',
-      headers: {
-        Accept: 'application/json',
-        Authorization: `bearer ${token}`,
-        bearer: `${token}`,
-        token: `${token}`,
-      },
+      headers,
       body: formData,
     });
 
@@ -104,19 +161,14 @@ export const orderService = {
   getOrderHistory: async (
     customerId: string,
   ): Promise<OrderHistoryResponse> => {
-    const token = await getAuthToken();
+    const headers = await getOrderHeaders();
 
     const formData = new FormData();
     formData.append('customer_id', customerId);
 
     const response = await fetch(`${BASE_URL}/api/customer/orders/history`, {
       method: 'POST',
-      headers: {
-        Accept: 'application/json',
-        Authorization: `bearer ${token}`,
-        bearer: `${token}`,
-        token: `${token}`,
-      },
+      headers,
       body: formData,
     });
 

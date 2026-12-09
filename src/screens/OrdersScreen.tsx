@@ -15,8 +15,13 @@ import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../hooks/useTheme';
 import { fs, sw, sh } from '../utils/responsive';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useOrders, useCancelOrder, useProducts } from '../hooks/queries';
+import { getCachedCustomerId } from '../utils/authStorage';
+import {
+  useActiveOrders,
+  useOrders,
+  useCancelOrder,
+  useProducts,
+} from '../hooks/queries';
 import { Order, OrderItem } from '../services/api/order';
 import { Product } from '../services/api/product';
 import { BASE_URL } from '../constants/api';
@@ -24,15 +29,17 @@ import { Images } from '../assets/images';
 import { CustomDatePicker, AppImage } from '../components/common';
 
 interface OrdersScreenProps {
+  customerId?: string;
   initialDate?: string;
-  onClearInitialDate?: () => void;
+  onDateChange?: (date: string) => void;
   onShowProductDetail?: (product: Product) => void;
   onShowOrderHistory?: (order?: Order) => void;
 }
 
 function OrdersScreen({
+  customerId: propCustomerId,
   initialDate,
-  onClearInitialDate,
+  onDateChange,
   onShowProductDetail,
   onShowOrderHistory,
 }: OrdersScreenProps) {
@@ -41,10 +48,11 @@ function OrdersScreen({
   const colors = useTheme();
   const insets = useSafeAreaInsets();
 
-  const [customerId, setCustomerId] = useState<string | undefined>(undefined);
-  const [selectedDate, setSelectedDate] = useState<string>(
-    (initialDate ? initialDate.split(' ')[0].split('T')[0] : '') ||
-      new Date().toISOString().split('T')[0],
+  const [customerId, setCustomerId] = useState<string | undefined>(
+    propCustomerId,
+  );
+  const [selectedDate, setSelectedDate] = useState<string | undefined>(
+    initialDate ? initialDate.split(' ')[0].split('T')[0] : undefined,
   );
   const [showCalendar, setShowCalendar] = useState(false);
   const [expandedOrderId, setExpandedOrderId] = useState<number | null>(null);
@@ -56,28 +64,41 @@ function OrdersScreen({
     if (initialDate) {
       const parsedDate = initialDate.split(' ')[0].split('T')[0];
       setSelectedDate(parsedDate);
-      if (onClearInitialDate) {
-        onClearInitialDate();
-      }
+    } else {
+      setSelectedDate(undefined);
     }
-  }, [initialDate, onClearInitialDate]);
+  }, [initialDate]);
 
   useEffect(() => {
-    const fetchCustomer = async () => {
-      const id = await AsyncStorage.getItem('customerId');
-      if (id) {
-        setCustomerId(id);
-      }
-    };
-    fetchCustomer();
-  }, []);
+    if (propCustomerId) {
+      setCustomerId(String(propCustomerId));
+    } else {
+      getCachedCustomerId().then(id => {
+        if (id) {
+          setCustomerId(id);
+        }
+      });
+    }
+  }, [propCustomerId]);
 
   const {
-    data: ordersResponse,
-    isLoading,
-    refetch,
-    isRefetching,
+    data: activeOrdersResponse,
+    isLoading: isLoadingActive,
+    refetch: refetchActive,
+    isRefetching: isRefetchingActive,
+  } = useActiveOrders(customerId, !selectedDate);
+
+  const {
+    data: dateOrdersResponse,
+    isLoading: isLoadingDate,
+    refetch: refetchDate,
+    isRefetching: isRefetchingDate,
   } = useOrders(customerId, selectedDate);
+
+  const ordersResponse = selectedDate ? dateOrdersResponse : activeOrdersResponse;
+  const isLoading = selectedDate ? isLoadingDate : isLoadingActive;
+  const isRefetching = selectedDate ? isRefetchingDate : isRefetchingActive;
+  const refetch = selectedDate ? refetchDate : refetchActive;
   const orders = ordersResponse?.data?.orders || [];
   const { data: allProductsData } = useProducts();
 
@@ -163,6 +184,7 @@ function OrdersScreen({
         });
       }
     }
+    if (!selectedDate) return '';
     return new Date(selectedDate).toLocaleDateString('en-US', {
       month: 'short',
       day: 'numeric',
@@ -183,8 +205,24 @@ function OrdersScreen({
     }
   };
 
+  const getDisplayStatus = (status?: string) => {
+    if (!status) return '';
+    const lower = status.toLowerCase().trim();
+    if (
+      lower === 'out for delivery' ||
+      lower === 'out_for_delivery' ||
+      lower.includes('out for delivery') ||
+      lower.includes('خارج للتوصيل') ||
+      lower.includes('خرج للتوصيل')
+    ) {
+      return isArabic ? 'جاهز' : 'Ready';
+    }
+    return status;
+  };
+
   const getStatusColor = (status: string) => {
-    switch (status.toLowerCase()) {
+    const displayStatus = getDisplayStatus(status).toLowerCase();
+    switch (displayStatus) {
       case 'pending':
         return '#FFA500';
       case 'accepted':
@@ -194,7 +232,14 @@ function OrdersScreen({
       case 'processing':
         return '#FF8C42';
       case 'ready':
+      case 'جاهز':
         return '#7ED321';
+      case 'out for delivery':
+      case 'out_for_delivery':
+        return '#7ED321';
+      case 'delivered':
+      case 'completed':
+        return '#4CD964';
       case 'cancelled':
         return '#FF3B30';
       default:
@@ -209,12 +254,15 @@ function OrdersScreen({
     const nonCancellable = [
       'cancelled',
       'delivered',
+      'delivery',
+      'out for delivery',
       'completed',
-      'approved',
       'accepted',
       'processed',
       'processing',
       'ready',
+      'dispatched',
+      'shipped',
     ];
 
     return !nonCancellable.some(s => status.includes(s));
@@ -258,16 +306,24 @@ function OrdersScreen({
 
   const handleDateChange = (dateString: string) => {
     setSelectedDate(dateString);
+    onDateChange?.(dateString);
     setShowCalendar(false);
   };
 
+  const handleClearDate = () => {
+    setSelectedDate(undefined);
+    onDateChange?.('');
+  };
+
   const renderOrderItem = (item: OrderItem, isLast: boolean) => (
-    <View
+    <TouchableOpacity
       key={item.id}
       style={[
         styles.orderItemRow,
         !isLast && { borderBottomWidth: 1, borderBottomColor: colors.border },
       ]}
+      onPress={() => handleItemPress(item)}
+      activeOpacity={0.7}
     >
       {item.product?.image ? (
         <AppImage
@@ -319,10 +375,11 @@ function OrdersScreen({
           {parseFloat(item.item_grand_total).toFixed(2)} QAR
         </Text>
       </View>
-    </View>
+    </TouchableOpacity>
   );
 
   const renderOrderCard = (order: Order) => {
+    const displayStatus = getDisplayStatus(order.tracking_status_text);
     const statusColor = getStatusColor(order.tracking_status_text);
     const isExpanded = expandedOrderId === order.id;
     const items = order.items || [];
@@ -351,11 +408,26 @@ function OrdersScreen({
                 { color: colors.textMuted, fontFamily: colors.fontRegular },
               ]}
             >
-              {new Date(order.created_at).toLocaleDateString('en-US', {
-                month: 'short',
-                day: 'numeric',
-                year: 'numeric',
-              })}
+              {(() => {
+                if (order.formatted_date) return order.formatted_date;
+                const rawOrderDate = order.created_at || order.order_date;
+                if (!rawOrderDate) return '';
+                try {
+                  const iso = rawOrderDate.includes('T')
+                    ? rawOrderDate
+                    : rawOrderDate.replace(' ', 'T');
+                  const parsed = new Date(iso);
+                  return !isNaN(parsed.getTime())
+                    ? parsed.toLocaleDateString('en-US', {
+                        month: 'short',
+                        day: 'numeric',
+                        year: 'numeric',
+                      })
+                    : rawOrderDate;
+                } catch {
+                  return rawOrderDate;
+                }
+              })()}
             </Text>
           </View>
           <View style={styles.orderHeaderRight}>
@@ -374,20 +446,9 @@ function OrdersScreen({
                   { color: statusColor, fontFamily: colors.fontMedium },
                 ]}
               >
-                {order.tracking_status_text}
+                {displayStatus}
               </Text>
             </View>
-            <Image
-              source={Images.arrowRight}
-              style={[
-                styles.headerArrow,
-                {
-                  tintColor: colors.textMuted,
-                  transform: [{ scaleX: isArabic ? -1 : 1 }],
-                },
-              ]}
-              resizeMode="contain"
-            />
           </View>
         </View>
 
@@ -470,17 +531,33 @@ function OrdersScreen({
         <Text style={[styles.headerTitle, { color: colors.text }]}>
           {t('home.ordersTab')}
         </Text>
-        <TouchableOpacity
-          style={[styles.calendarButton, { backgroundColor: colors.card }]}
-          onPress={() => setShowCalendar(true)}
-          activeOpacity={0.7}
-        >
-          <Image
-            source={Images.calendar}
-            style={[styles.calendarIcon, { tintColor: colors.text }]}
-            resizeMode="contain"
-          />
-        </TouchableOpacity>
+        <View style={styles.headerActions}>
+          {selectedDate ? (
+            <TouchableOpacity
+              style={[
+                styles.clearFilterChip,
+                { backgroundColor: colors.card, borderColor: colors.border },
+              ]}
+              onPress={handleClearDate}
+              activeOpacity={0.7}
+            >
+              <Text style={[styles.clearFilterText, { color: colors.text }]}>
+                {selectedDate} ✕
+              </Text>
+            </TouchableOpacity>
+          ) : null}
+          <TouchableOpacity
+            style={[styles.calendarButton, { backgroundColor: colors.card }]}
+            onPress={() => setShowCalendar(true)}
+            activeOpacity={0.7}
+          >
+            <Image
+              source={Images.calendar}
+              style={[styles.calendarIcon, { tintColor: colors.text }]}
+              resizeMode="contain"
+            />
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* Calendar Modal */}
@@ -492,14 +569,36 @@ function OrdersScreen({
         selectedDate={selectedDate}
       />
 
-      {isLoading || isRefetching ? (
+      {!customerId || isLoading || isRefetching ? (
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={colors.primary} />
         </View>
       ) : orders.length === 0 ? (
         <View style={styles.emptyContainer}>
-          <Text style={[styles.emptyText, { color: colors.textMuted }]}>
-            {t('orders.noOrders')}
+          <Text
+            textBreakStrategy="simple"
+            style={[
+              styles.emptyTitle,
+              { color: colors.text, fontFamily: colors.fontSemiBold },
+            ]}
+          >
+            {selectedDate
+              ? t('orders.noOrders')
+              : t('orders.noActiveOrders', 'No active orders')}
+          </Text>
+          <Text
+            textBreakStrategy="simple"
+            style={[
+              styles.emptyText,
+              { color: colors.textMuted, fontFamily: colors.fontRegular },
+            ]}
+          >
+            {selectedDate
+              ? t('orders.noOrdersSubtitle')
+              : t(
+                  'orders.noActiveOrdersSubtitle',
+                  'You have no active orders right now.',
+                )}
           </Text>
         </View>
       ) : (
@@ -521,24 +620,38 @@ function OrdersScreen({
         >
           {orders.map(renderOrderCard)}
 
-          {/* Order Date Info */}
-          <View style={styles.dateInfoContainer}>
-            <View style={styles.dateInfo}>
-              <Text style={[styles.dateLabel, { color: colors.text }]}>
-                {t('orders.orderedOn')}:{' '}
-                {getOrderDateDisplay()}
-              </Text>
+          {/* Order Date Info (shown when filtered by calendar date) */}
+          {selectedDate ? (
+            <View style={styles.dateInfoContainer}>
+              <View style={styles.dateInfo}>
+                <Text style={[styles.dateLabel, { color: colors.text }]}>
+                  {t('orders.orderedOn')}:{' '}
+                  {getOrderDateDisplay()}
+                </Text>
+              </View>
+              <View style={styles.dateInfo}>
+                <Text style={[styles.dateLabel, { color: colors.text }]}>
+                  {t('orders.delivery')}:{' '}
+                  {(() => {
+                    try {
+                      const iso = selectedDate.includes('T')
+                        ? selectedDate
+                        : selectedDate.replace(' ', 'T');
+                      const parsed = new Date(iso);
+                      return !isNaN(parsed.getTime())
+                        ? parsed.toLocaleDateString('en-US', {
+                            month: 'short',
+                            day: 'numeric',
+                          })
+                        : selectedDate;
+                    } catch {
+                      return selectedDate;
+                    }
+                  })()}
+                </Text>
+              </View>
             </View>
-            <View style={styles.dateInfo}>
-              <Text style={[styles.dateLabel, { color: colors.text }]}>
-                {t('orders.delivery')}:{' '}
-                {new Date(selectedDate).toLocaleDateString('en-US', {
-                  month: 'short',
-                  day: 'numeric',
-                })}
-              </Text>
-            </View>
-          </View>
+          ) : null}
         </ScrollView>
       )}
     </View>
@@ -564,6 +677,21 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: fs(24),
     fontWeight: '600',
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: sw(8),
+  },
+  clearFilterChip: {
+    paddingHorizontal: sw(10),
+    paddingVertical: sh(6),
+    borderRadius: sw(16),
+    borderWidth: 1,
+  },
+  clearFilterText: {
+    fontSize: fs(12),
+    fontWeight: '500',
   },
   calendarButton: {
     padding: sw(8),
@@ -628,11 +756,18 @@ const styles = StyleSheet.create({
   emptyContainer: {
     flex: 1,
     justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: sw(40),
+    alignItems: 'stretch',
+    paddingHorizontal: sw(24),
+  },
+  emptyTitle: {
+    fontSize: fs(17),
+    lineHeight: fs(24),
+    textAlign: 'center',
+    marginBottom: sh(8),
   },
   emptyText: {
-    fontSize: fs(16),
+    fontSize: fs(14),
+    lineHeight: fs(21),
     textAlign: 'center',
   },
   scrollView: {
@@ -664,11 +799,6 @@ const styles = StyleSheet.create({
   orderHeaderRight: {
     flexDirection: 'row',
     alignItems: 'center',
-  },
-  headerArrow: {
-    width: sw(14),
-    height: sw(14),
-    marginLeft: sw(8),
   },
   orderNumber: {
     fontSize: fs(16),

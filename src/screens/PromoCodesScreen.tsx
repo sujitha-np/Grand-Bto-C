@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -17,13 +17,16 @@ import { fs, sw, sh } from '../utils/responsive';
 import { Promocode } from '../services/api/promocode';
 import { Images } from '../assets/images';
 import Header from '../components/common/Header';
+import { getCachedCustomerId } from '../utils/authStorage';
 
 interface PromoCodesScreenProps {
+  customerId?: string;
   onBack: () => void;
   onSelectPromo: (code: string) => void;
 }
 
 export default function PromoCodesScreen({
+  customerId: propCustomerId,
   onBack,
   onSelectPromo,
 }: PromoCodesScreenProps) {
@@ -31,8 +34,19 @@ export default function PromoCodesScreen({
   const isArabic = i18n.language?.startsWith('ar');
   const colors = useTheme();
   const styles = React.useMemo(() => createStyles(colors), [colors]);
+  const [customerId, setCustomerId] = useState<string | undefined>(propCustomerId);
 
-  const { data: promocodeData, isLoading, error } = usePromocodes();
+  useEffect(() => {
+    if (propCustomerId) {
+      setCustomerId(String(propCustomerId));
+    } else {
+      getCachedCustomerId().then(id => {
+        if (id) setCustomerId(id);
+      });
+    }
+  }, [propCustomerId]);
+
+  const { data: promocodeData, isLoading, error } = usePromocodes(customerId);
   const promocodes: Promocode[] = promocodeData?.data || [];
 
   const isExpired = (endDate: string) => new Date(endDate) < new Date();

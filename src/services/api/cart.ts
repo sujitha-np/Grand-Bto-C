@@ -10,6 +10,11 @@ export interface CartItem {
   quantity: string;
   total: number;
   image: string;
+  preparation_time_minutes?: number;
+  preparation_time_value?: number | string;
+  preparation_time_unit?: string;
+  preparation_time_formatted?: string;
+  preparation_time?: string;
   department: {
     id: number;
     name_en: string;

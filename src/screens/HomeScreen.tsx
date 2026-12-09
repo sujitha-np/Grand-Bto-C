@@ -16,6 +16,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 import { useTheme } from '../hooks/useTheme';
+import { useAppSelector } from '../store/hooks';
 import { fs, sw, sh } from '../utils/responsive';
 import { Images } from '../assets/images';
 import { Category } from '../services/api/category';
@@ -47,6 +48,7 @@ import { ProductCard, ProductsListState } from '../components/home/ProductsSecti
 import CategoriesCarousel from '../components/home/CategoriesCarousel';
 import { prefetchProductsImages } from '../utils/imagePrefetch';
 import { getCachedCustomerId } from '../utils/authStorage';
+import { formatSavedAddressLine } from '../utils/addressUtils';
 
 interface HomeScreenProps {
   customerId?: string | number;
@@ -73,6 +75,7 @@ function HomeScreen({
   const { t, i18n } = useTranslation();
   const isArabic = Boolean(i18n.language?.startsWith('ar'));
   const colors = useTheme();
+  const isDark = useAppSelector(state => state.theme.mode) === 'dark';
   const queryClient = useQueryClient();
   const [searchText, setSearchText] = useState('');
   const [selectedDepartmentId, setSelectedDepartmentId] = useState<
@@ -254,8 +257,8 @@ function HomeScreen({
   }, [products]);
 
   const styles = useMemo(
-    () => createStyles(colors, insets),
-    [colors, insets],
+    () => createStyles(colors, insets, isDark),
+    [colors, insets, isDark],
   );
 
   const handlePromoPress = useCallback(
@@ -686,23 +689,27 @@ function HomeScreen({
               </TouchableOpacity>
             </View>
 
-            {defaultAddress && (
-              <View style={styles.addressDetails}>
-                {defaultAddress.name && (
-                  <Text style={styles.addressName}>{defaultAddress.name}</Text>
-                )}
-                {defaultAddress.formatted_address && (
-                  <Text style={styles.addressLine}>
-                    {defaultAddress.formatted_address}
-                  </Text>
-                )}
-                {defaultAddress.phone_no && (
-                  <Text style={styles.addressPhone}>
-                    Phone: {defaultAddress.phone_no}
-                  </Text>
-                )}
-              </View>
-            )}
+            {defaultAddress && (() => {
+              const addressLine = formatSavedAddressLine(defaultAddress, {
+                floor: t('orderHistory.floor'),
+                apartment: t('orderHistory.apartment'),
+              });
+              return (
+                <View style={styles.addressDetails}>
+                  {defaultAddress.name && (
+                    <Text style={styles.addressName}>{defaultAddress.name}</Text>
+                  )}
+                  {Boolean(addressLine) && (
+                    <Text style={styles.addressLine}>{addressLine}</Text>
+                  )}
+                  {defaultAddress.phone_no && (
+                    <Text style={styles.addressPhone}>
+                      Phone: {defaultAddress.phone_no}
+                    </Text>
+                  )}
+                </View>
+              );
+            })()}
           </View>
         </TouchableOpacity>
       </Modal>
@@ -710,7 +717,7 @@ function HomeScreen({
   );
 }
 
-const createStyles = (colors: any, insets: any) =>
+const createStyles = (colors: any, insets: any, isDark: boolean) =>
   StyleSheet.create({
     container: {
       flex: 1,
@@ -740,7 +747,9 @@ const createStyles = (colors: any, insets: any) =>
     locationChip: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: '#FFDDB3',
+      backgroundColor: isDark ? colors.card : '#FFDDB3',
+      borderWidth: isDark ? 1 : 0,
+      borderColor: colors.borderSubtle,
       paddingLeft: sw(6),
       paddingRight: sw(16),
       paddingVertical: sh(4),
@@ -761,13 +770,13 @@ const createStyles = (colors: any, insets: any) =>
     },
     locationText: {
       fontSize: fs(14),
-      color: colors.darkBrown,
+      color: colors.text,
       fontFamily: colors.fontMedium,
     },
     arrowIcon: {
       width: sw(12),
       height: sw(12),
-      tintColor: colors.darkBrown,
+      tintColor: colors.text,
     },
     headerIcons: {
       flexDirection: 'row',
@@ -889,7 +898,7 @@ const createStyles = (colors: any, insets: any) =>
     },
     closeButton: {
       fontSize: fs(24),
-      color: '#666',
+      color: colors.textSecondary,
       fontFamily: colors.fontRegular,
     },
     addressDetails: {
@@ -903,13 +912,13 @@ const createStyles = (colors: any, insets: any) =>
     addressLine: {
       fontSize: fs(14),
       fontFamily: colors.fontRegular,
-      color: '#666',
+      color: colors.textSecondary,
       lineHeight: fs(20),
     },
     addressPhone: {
       fontSize: fs(14),
       fontFamily: colors.fontMedium,
-      color: '#666',
+      color: colors.textSecondary,
     },
     categoriesSection: {
       paddingHorizontal: sw(20),

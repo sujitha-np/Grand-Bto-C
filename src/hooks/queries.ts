@@ -135,6 +135,13 @@ export const useUpdateCustomerProfile = () => {
   });
 };
 
+export const useDeleteAccount = () => {
+  return useMutation({
+    mutationFn: (customerId: string) =>
+      customerService.deleteAccount(customerId),
+  });
+};
+
 export const useProducts = () => {
   return useQuery({
     queryKey: ['products'],
@@ -648,6 +655,12 @@ export const useCheckout = () => {
           queryClient.invalidateQueries({
             queryKey: ['customer-profile'],
           });
+          queryClient.removeQueries({
+            queryKey: ['promocodes'],
+          });
+          queryClient.invalidateQueries({
+            queryKey: ['promocodes'],
+          });
           AsyncStorage.getAllKeys().then(keys => {
             const specialReqKeys = keys.filter(
               k => k.startsWith('special_request_') || k.startsWith('special_request'),
@@ -682,6 +695,24 @@ export const useCartCheckout = () => {
     { customer_id: string; cart_id: string; delivery_date: string; delivery_time: string }
   >({
     mutationFn: payload => checkoutService.cartCheckout(payload),
+  });
+};
+
+export const useActiveOrders = (
+  customerId?: string,
+  enabled: boolean = true,
+) => {
+  return useQuery({
+    queryKey: ['orders', 'active', customerId],
+    queryFn: async () => {
+      if (!customerId) {
+        return { success: true, data: { total_orders: 0, orders: [] } };
+      }
+      const data = await orderService.getActiveOrders(customerId);
+      return data;
+    },
+    enabled: !!customerId && enabled,
+    staleTime: 60 * 1000, // 1 minute
   });
 };
 
@@ -818,14 +849,16 @@ export const useRemoveFromWishlist = () => {
   });
 };
 
-export const usePromocodes = () => {
+export const usePromocodes = (customerId?: string | number) => {
   return useQuery({
-    queryKey: ['promocodes'],
+    queryKey: ['promocodes', customerId],
     queryFn: async () => {
-      const data = await promocodeService.getPromocodes();
+      const data = await promocodeService.getPromocodes(customerId);
       return data;
     },
-    staleTime: 5 * 60 * 1000, // 5 minutes
+    enabled: !!customerId,
+    staleTime: 0,
+    refetchOnMount: 'always',
   });
 };
 
@@ -975,6 +1008,7 @@ export const useCancelOrder = () => {
       queryClient.invalidateQueries({ queryKey: ['order-history'] });
       queryClient.invalidateQueries({ queryKey: ['loyaltyPoints'] });
       queryClient.invalidateQueries({ queryKey: ['customer-profile'] });
+      queryClient.invalidateQueries({ queryKey: ['promocodes'] });
       if (variables?.customer_id) {
         queryClient.invalidateQueries({
           queryKey: ['loyaltyPoints', String(variables.customer_id)],

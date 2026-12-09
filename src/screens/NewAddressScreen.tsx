@@ -33,6 +33,36 @@ interface NewAddressScreenProps {
 
 type AddressType = 'house' | 'apartment' | 'office';
 
+interface AddressDraft {
+  selectedType: AddressType;
+  label: string;
+  buildingName: string;
+  aptNumber: string;
+  floor: string;
+  street: string;
+  phoneNumber: string;
+  name: string;
+  additionalDirections: string;
+}
+
+const defaultDraft: AddressDraft = {
+  selectedType: 'office',
+  label: '',
+  buildingName: '',
+  aptNumber: '',
+  floor: '',
+  street: '',
+  phoneNumber: '',
+  name: '',
+  additionalDirections: '',
+};
+
+let newAddressDraft: AddressDraft = { ...defaultDraft };
+
+export const clearNewAddressDraft = () => {
+  newAddressDraft = { ...defaultDraft };
+};
+
 function NewAddressScreen({
   onBack,
   onSave: _onSave,
@@ -61,10 +91,10 @@ function NewAddressScreen({
           .string()
           .required(t('newAddress.required'))
           .matches(
-            /^[0-9]+$/,
-            t('newAddress.invalidPhone', 'Please enter a valid phone number'),
+            /^[0-9]{8}$/,
+            t('newAddress.invalidPhone', 'Please enter a valid 8-digit phone number'),
           ),
-        additionalDirections: yup.string().required(t('newAddress.required')),
+        additionalDirections: yup.string().optional(),
         aptNumber: yup.string().required(t('newAddress.required')),
         floor: yup.string().required(t('newAddress.required')),
       }),
@@ -72,17 +102,75 @@ function NewAddressScreen({
   );
 
   const [customerId, setCustomerId] = useState<string>();
-  const [selectedType, setSelectedType] = useState<AddressType>('office');
-  const [label, setLabel] = useState('');
-  const [buildingName, setBuildingName] = useState('');
-  const [aptNumber, setAptNumber] = useState('');
-  const [floor, setFloor] = useState('');
-  const [street, setStreet] = useState('');
-  const [phoneNumber, setPhoneNumber] = useState('');
-  const [name, setName] = useState('');
-  const [additionalDirections, setAdditionalDirections] = useState('');
+  const [selectedType, setSelectedType] = useState<AddressType>(() => {
+    if (editAddress) return (editAddress.address_type as AddressType) || 'office';
+    return newAddressDraft.selectedType;
+  });
+  const [label, setLabel] = useState<string>(() => {
+    if (editAddress) return editAddress.label || editAddress.address_label || '';
+    return newAddressDraft.label;
+  });
+  const [buildingName, setBuildingName] = useState<string>(() => {
+    if (editAddress) return editAddress.building || '';
+    return newAddressDraft.buildingName;
+  });
+  const [aptNumber, setAptNumber] = useState<string>(() => {
+    if (editAddress) return editAddress.apartment || editAddress.flat || '';
+    return newAddressDraft.aptNumber;
+  });
+  const [floor, setFloor] = useState<string>(() => {
+    if (editAddress) return editAddress.floor || '';
+    return newAddressDraft.floor;
+  });
+  const [street, setStreet] = useState<string>(() => {
+    if (editAddress) return editAddress.street || '';
+    return newAddressDraft.street;
+  });
+  const [phoneNumber, setPhoneNumber] = useState<string>(() => {
+    if (editAddress) {
+      const raw = (editAddress.phone_no || editAddress.phone || '').replace(/[^0-9]/g, '');
+      return raw.length > 8 ? raw.slice(-8) : raw;
+    }
+    return newAddressDraft.phoneNumber;
+  });
+  const [name, setName] = useState<string>(() => {
+    if (editAddress) return editAddress.name || '';
+    return newAddressDraft.name;
+  });
+  const [additionalDirections, setAdditionalDirections] = useState<string>(() => {
+    if (editAddress) return editAddress.additional_directions || '';
+    return newAddressDraft.additionalDirections;
+  });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [keyboardHeight, setKeyboardHeight] = useState(0);
+
+  // Keep draft updated when editing new address so values are kept if user goes back
+  useEffect(() => {
+    if (!isEditMode) {
+      newAddressDraft = {
+        selectedType,
+        label,
+        buildingName,
+        aptNumber,
+        floor,
+        street,
+        phoneNumber,
+        name,
+        additionalDirections,
+      };
+    }
+  }, [
+    isEditMode,
+    selectedType,
+    label,
+    buildingName,
+    aptNumber,
+    floor,
+    street,
+    phoneNumber,
+    name,
+    additionalDirections,
+  ]);
 
   useEffect(() => {
     const showSubscription = Keyboard.addListener(
@@ -124,21 +212,21 @@ function NewAddressScreen({
       setAptNumber(editAddress.apartment || editAddress.flat || '');
       setFloor(editAddress.floor || '');
       setStreet(editAddress.street || '');
-      setPhoneNumber(editAddress.phone_no || editAddress.phone || '');
+      const rawPhone = (editAddress.phone_no || editAddress.phone || '').replace(/[^0-9]/g, '');
+      setPhoneNumber(rawPhone.length > 8 ? rawPhone.slice(-8) : rawPhone);
       setName(editAddress.name || '');
       setAdditionalDirections(editAddress.additional_directions || '');
     } else {
-      // Clear form when switching to add new mode
-      console.log('=== Clearing form for new address ===');
-      setSelectedType('office');
-      setLabel('');
-      setBuildingName('');
-      setAptNumber('');
-      setFloor('');
-      setStreet('');
-      setPhoneNumber('');
-      setName('');
-      setAdditionalDirections('');
+      // Keep draft values as entered for new address
+      setSelectedType(newAddressDraft.selectedType);
+      setLabel(newAddressDraft.label);
+      setBuildingName(newAddressDraft.buildingName);
+      setAptNumber(newAddressDraft.aptNumber);
+      setFloor(newAddressDraft.floor);
+      setStreet(newAddressDraft.street);
+      setPhoneNumber(newAddressDraft.phoneNumber);
+      setName(newAddressDraft.name);
+      setAdditionalDirections(newAddressDraft.additionalDirections);
       setErrors({});
     }
   }, [editAddress]);
@@ -242,6 +330,7 @@ function NewAddressScreen({
           onSuccess: data => {
             console.log('=== Create API Response ===', data);
             if (data.success) {
+              clearNewAddressDraft();
               Toast.show({
                 type: 'success',
                 text1: 'Success',
@@ -301,7 +390,10 @@ function NewAddressScreen({
           <TouchableOpacity
             activeOpacity={0.7}
             style={styles.addButton}
-            onPress={onAddNew}
+            onPress={() => {
+              clearNewAddressDraft();
+              onAddNew?.();
+            }}
           >
             <Text style={styles.addButtonText}>Add+</Text>
           </TouchableOpacity>

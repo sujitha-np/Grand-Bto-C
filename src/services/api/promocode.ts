@@ -1,6 +1,6 @@
 import apiClient from './client';
 import { BASE_URL } from '../../constants/api';
-import { getAuthToken } from '../../utils/authStorage';
+import { getAuthToken, getCachedCustomerId } from '../../utils/authStorage';
 
 export interface Promocode {
   id: number;
@@ -15,9 +15,16 @@ export interface Promocode {
 }
 
 export const promocodeService = {
-  getPromocodes: async () => {
+  getPromocodes: async (customerId?: string | number) => {
     try {
-      const { data } = await apiClient.get('/promocodes');
+      const resolvedCustomerId =
+        customerId !== undefined && customerId !== null && String(customerId).trim() !== ''
+          ? String(customerId).trim()
+          : await getCachedCustomerId();
+      const endpoint = resolvedCustomerId
+        ? `/promocodes/${resolvedCustomerId}`
+        : '/promocodes';
+      const { data } = await apiClient.get(endpoint);
 
       if (data?.success === false || data?.error) {
         throw new Error(data?.message || 'Failed to fetch promocodes');

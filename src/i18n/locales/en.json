@@ -131,7 +131,13 @@
     "refundPolicy": "Refund Policy",
     "cancellationPolicy": "Cancellation Policy",
     "logout": "Log out",
-    "resetPassword": "Reset Password"
+    "resetPassword": "Reset Password",
+    "deleteAccount": "Delete Account",
+    "deleteAccountTitle": "Delete Account",
+    "deleteAccountConfirm": "Are you sure you want to permanently delete your account? This action cannot be undone.",
+    "deleteAccountConfirmBtn": "Delete",
+    "deleteAccountSuccess": "Your account has been deleted.",
+    "deleteAccountError": "Failed to delete account. Please try again."
   },
   "resetPassword": {
     "title": "Reset Password",
@@ -197,7 +203,7 @@
     "save": "Save",
     "submit": "Submit",
     "required": "This field is required",
-    "invalidPhone": "Please enter a valid phone number"
+    "invalidPhone": "Please enter a valid 8-digit phone number"
   },
   "savedAddress": {
     "title": "Saved Address",
@@ -225,7 +231,12 @@
     "loyaltyDiscount": "Loyalty Discount",
     "redeemHint": "Get instant discount on this order",
     "noPointsTitle": "No points available",
-    "noPointsHint": "Earn points with every completed order"
+    "noPointsHint": "Earn points with every completed order",
+    "promoCode": "Promo Code",
+    "promoCodeRequired": "Please enter a promo code",
+    "applyCode": "Apply Code",
+    "viewAll": "View All",
+    "apply": "Apply"
   },
   "feedback": {
     "title": "Feedback",
@@ -243,10 +254,36 @@
   },
   "orderHistory": {
     "title": "Order History",
+    "detailsTitle": "Order Details",
     "allOrders": "All Order",
     "completed": "Completed",
     "cancelled": "Cancelled",
     "total": "Total",
+    "subtotal": "Subtotal",
+    "discount": "Discount",
+    "promoCode": "Promo Code",
+    "loyaltyDiscount": "Loyalty Discount",
+    "points": "pts",
+    "tax": "Tax",
+    "deliveryCharge": "Delivery Charge",
+    "allowance": "Allowance",
+    "deliveryAddress": "Delivery Address",
+    "noAddress": "No delivery address provided",
+    "specialRequest": "Special Request",
+    "noSpecialRequest": "No special request",
+    "orderItems": "Order Items",
+    "paymentSummary": "Payment Summary",
+    "paymentMethod": "Payment Method",
+    "paymentStatus": "Payment Status",
+    "deliveryDate": "Delivery Date",
+    "deliveryTime": "Delivery Time",
+    "orderedOn": "Ordered On",
+    "viewDetails": "View Details",
+    "building": "Building",
+    "floor": "Floor",
+    "apartment": "Apt",
+    "street": "Street",
+    "zone": "Zone",
     "currency": "QAR",
     "noOrders": "No orders found"
   },
@@ -278,6 +315,9 @@
     "totalAmount": "Total Amount",
     "qty": "Qty",
     "noOrders": "No orders found for this date",
+    "noOrdersSubtitle": "Please select another date from the calendar to view your orders.",
+    "noActiveOrders": "No active orders",
+    "noActiveOrdersSubtitle": "You have no active orders right now.",
     "orderedOn": "Ordered on",
     "delivery": "Delivery"
   },
@@ -298,5 +338,10 @@
     "calories": "Calories",
     "nutrition": "Nutrition",
     "weight": "Weight"
+  },
+  "calendar": {
+    "maxPrepNotice": "Max preparation time: {{duration}}",
+    "earliestAvailable": "Earliest available: {{date}} at {{time}}",
+    "noSlotsForDate": "No delivery time slots available for this date. Please select a future date."
   }
 }

@@ -9,6 +9,7 @@ export interface Department {
   name_en: string;
   name_ar: string;
   display_name?: string | null;
+  display_name_ar?: string | null;
   url_slug: string;
   image: string;
   status: number;

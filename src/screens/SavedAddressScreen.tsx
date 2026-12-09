@@ -14,6 +14,7 @@ import Header from '../components/common/Header';
 import { useSavedAddresses, useSetDefaultAddress } from '../hooks/queries';
 import { useTheme } from '../hooks/useTheme';
 import { SavedAddress } from '../services/api/address';
+import { formatSavedAddressLine } from '../utils/addressUtils';
 import { fs, sh, sw } from '../utils/responsive';
 
 class ErrorBoundary extends React.Component<
@@ -62,24 +63,6 @@ const formatAddressTitle = (address: SavedAddress) => {
   }
   const rawTitle = address.address_type || 'Address';
   return rawTitle.charAt(0).toUpperCase() + rawTitle.slice(1);
-};
-
-const formatAddressLine = (address: SavedAddress) => {
-  if (address.formatted_address) {
-    return address.formatted_address;
-  }
-
-  return [
-    address.zone,
-    address.street,
-    address.building,
-    address.apartment,
-    address.floor,
-    address.flat,
-    address.additional_directions,
-  ]
-    .filter(Boolean)
-    .join(', ');
 };
 
 function SavedAddressScreen({
@@ -336,7 +319,10 @@ function SavedAddressScreen({
                       <Text style={styles.addressName}>{address.name}</Text>
                     ) : null}
                     <Text style={styles.addressLine}>
-                      {formatAddressLine(address)}
+                      {formatSavedAddressLine(address, {
+                        floor: t('orderHistory.floor'),
+                        apartment: t('orderHistory.apartment'),
+                      })}
                     </Text>
                     <Text style={styles.addressPhone}>
                       {t('address.phone')}: {phoneNumber}
@@ -348,14 +334,14 @@ function SavedAddressScreen({
         </ScrollView>
 
         {/* Proceed Button */}
-        {selectedAddress && (
+        {selectedAddress && onProceedToCheckout && (
           <View style={styles.proceedContainer}>
             <TouchableOpacity
               style={[
                 styles.proceedButton,
                 { backgroundColor: colors.primary },
               ]}
-              onPress={() => onProceedToCheckout?.(selectedAddress)}
+              onPress={() => onProceedToCheckout(selectedAddress)}
               activeOpacity={0.8}
             >
               <Text style={styles.proceedButtonText}>

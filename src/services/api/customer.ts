@@ -266,5 +266,47 @@ export const customerService = {
       throw new Error(error?.message || 'Failed to reset password');
     }
   },
+
+  deleteAccount: async (
+    customerId: string,
+  ): Promise<{ success: boolean; message?: string }> => {
+    try {
+      const token = await getAuthToken();
+      const url = `${BASE_URL}/api/customer/delete-account/${customerId}`;
+
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          Authorization: `bearer ${token}`,
+          bearer: `${token}`,
+          token: `${token}`,
+        },
+      });
+
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok || data?.success === false) {
+        let errorMsg =
+          data?.message || `Request failed with status ${response.status}`;
+        if (data?.error) {
+          if (typeof data.error === 'object') {
+            errorMsg = Object.values(data.error).flat().join('\n');
+          } else if (typeof data.error === 'string') {
+            errorMsg = data.error;
+          }
+        }
+        throw new Error(errorMsg);
+      }
+
+      return {
+        success: data?.success !== false,
+        message: data?.message,
+      };
+    } catch (error: any) {
+      console.log('Delete Account API - Error:', error);
+      throw new Error(error?.message || 'Failed to delete account');
+    }
+  },
 };
 

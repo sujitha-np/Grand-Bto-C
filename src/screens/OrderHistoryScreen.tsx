@@ -24,16 +24,20 @@ import { Images } from '../assets/images';
 import { AppImage } from '../components/common';
 
 interface OrderHistoryScreenProps {
+  customerId?: string;
   onBack?: () => void;
   onShowProductDetail?: (product: Product) => void;
+  onSelectOrder?: (order: Order) => void;
   initialDate?: string;
   initialOrderId?: number | string;
   initialOrder?: Order;
 }
 
 const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({
+  customerId: propCustomerId,
   onBack,
   onShowProductDetail,
+  onSelectOrder,
   initialDate,
   initialOrderId,
   initialOrder,
@@ -42,10 +46,18 @@ const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({
   const isArabic = i18n.language?.startsWith('ar');
   const colors = useTheme();
   const insets = useSafeAreaInsets();
-  const [customerId, setCustomerId] = useState<string | undefined>(undefined);
+  const [customerId, setCustomerId] = useState<string | undefined>(
+    propCustomerId || undefined,
+  );
   const [refreshing, setRefreshing] = useState(false);
+
+  const normalizedInitialDate = useMemo(() => {
+    if (!initialDate) return undefined;
+    return initialDate.split(' ')[0].split('T')[0];
+  }, [initialDate]);
+
   const [selectedDate, setSelectedDate] = useState<string | undefined>(
-    initialDate || undefined,
+    normalizedInitialDate || undefined,
   );
   const [activeOrderId, setActiveOrderId] = useState<number | string | undefined>(
     initialOrder?.id || initialOrderId || undefined,
@@ -55,8 +67,24 @@ const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({
     useCancelOrder();
 
   useEffect(() => {
-    setSelectedDate(initialDate || undefined);
-  }, [initialDate]);
+    if (propCustomerId) {
+      setCustomerId(propCustomerId);
+      return;
+    }
+    const fetchCustomer = async () => {
+      const id = await AsyncStorage.getItem('customerId');
+      if (id) {
+        setCustomerId(id);
+      }
+    };
+    fetchCustomer();
+  }, [propCustomerId]);
+
+  useEffect(() => {
+    if (normalizedInitialDate) {
+      setSelectedDate(normalizedInitialDate);
+    }
+  }, [normalizedInitialDate]);
 
   useEffect(() => {
     setActiveOrderId(initialOrder?.id || initialOrderId || undefined);
@@ -66,16 +94,6 @@ const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({
     () => createStyles(colors, insets),
     [colors, insets],
   );
-
-  useEffect(() => {
-    const fetchCustomer = async () => {
-      const id = await AsyncStorage.getItem('customerId');
-      if (id) {
-        setCustomerId(id);
-      }
-    };
-    fetchCustomer();
-  }, []);
 
   // Use different hooks based on whether date is selected
   const {
@@ -203,19 +221,38 @@ const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({
     return list;
   }, [allOrders, activeOrderId, initialOrder]);
 
-  // Group orders by date
+  // Group orders by date safely
   const ordersByDate = useMemo(() => {
     const grouped: { [key: string]: Order[] } = {};
 
     filteredOrders.forEach(order => {
-      const orderDate = new Date(order.order_date);
-      const dateKey = orderDate
-        .toLocaleDateString('en-GB', {
-          day: '2-digit',
-          month: '2-digit',
-          year: 'numeric',
-        })
-        .replace(/\//g, '-');
+      let dateKey = '';
+      const rawDate = order.order_date || order.created_at || '';
+      if (rawDate) {
+        try {
+          const isoString = rawDate.includes('T') ? rawDate : rawDate.replace(' ', 'T');
+          const parsed = new Date(isoString);
+          if (!isNaN(parsed.getTime())) {
+            dateKey = parsed
+              .toLocaleDateString('en-GB', {
+                day: '2-digit',
+                month: '2-digit',
+                year: 'numeric',
+              })
+              .replace(/\//g, '-');
+          }
+        } catch {
+          // ignore date parse errors
+        }
+      }
+
+      if (!dateKey && order.formatted_date) {
+        dateKey = order.formatted_date;
+      }
+
+      if (!dateKey) {
+        dateKey = selectedDate || t('orderHistory.title') || 'Orders';
+      }
 
       if (!grouped[dateKey]) {
         grouped[dateKey] = [];
@@ -224,7 +261,7 @@ const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({
     });
 
     return grouped;
-  }, [filteredOrders]);
+  }, [filteredOrders, selectedDate, t]);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -241,24 +278,51 @@ const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({
     }
   };
 
+  const getDisplayStatus = (status?: string) => {
+    if (!status) return '';
+    const lower = status.toLowerCase().trim();
+    if (
+      lower === 'out for delivery' ||
+      lower === 'out_for_delivery' ||
+      lower.includes('out for delivery') ||
+      lower.includes('خارج للتوصيل') ||
+      lower.includes('خرج للتوصيل')
+    ) {
+      return isArabic ? 'جاهز' : 'Ready';
+    }
+    return status;
+  };
+
   const getStatusColor = (status: string) => {
-    const statusLower = status.toLowerCase();
-    if (statusLower === 'completed' || statusLower === 'delivered') {
+    const displayStatus = getDisplayStatus(status).toLowerCase();
+    if (displayStatus === 'completed' || displayStatus === 'delivered') {
       return colors.success;
     }
-    if (statusLower === 'cancelled') {
+    if (displayStatus === 'cancelled') {
       return '#FF3B30';
+    }
+    if (displayStatus === 'ready' || displayStatus === 'جاهز') {
+      return '#7ED321';
+    }
+    if (displayStatus.includes('delivery')) {
+      return '#0288D1';
     }
     return '#FFA500';
   };
 
   const getStatusBgColor = (status: string) => {
-    const statusLower = status.toLowerCase();
-    if (statusLower === 'completed' || statusLower === 'delivered') {
+    const displayStatus = getDisplayStatus(status).toLowerCase();
+    if (displayStatus === 'completed' || displayStatus === 'delivered') {
       return '#E8F5E9';
     }
-    if (statusLower === 'cancelled') {
+    if (displayStatus === 'cancelled') {
       return '#FFEBEE';
+    }
+    if (displayStatus === 'ready' || displayStatus === 'جاهز') {
+      return '#F0F9EB';
+    }
+    if (displayStatus.includes('delivery')) {
+      return '#E1F5FE';
     }
     return '#FFF3E0';
   };
@@ -361,12 +425,15 @@ const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({
     const nonCancellable = [
       'cancelled',
       'delivered',
+      'delivery',
+      'out for delivery',
       'completed',
-      'approved',
       'accepted',
       'processed',
       'processing',
       'ready',
+      'dispatched',
+      'shipped',
     ];
 
     return !nonCancellable.some(s => status.includes(s));
@@ -409,11 +476,19 @@ const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({
   };
 
   const renderOrder = (order: Order) => {
-    const total = parseFloat(order.grand_total);
-    const statusColor = getStatusColor(order.tracking_status_text);
+    const total = parseFloat(order.grand_total || '0') || 0;
+    const displayStatus = getDisplayStatus(order.tracking_status_text);
+    const statusColor = getStatusColor(order.tracking_status_text || '');
+    const items = order.items || [];
 
     return (
-      <View key={order.id} style={styles.orderCard}>
+      <TouchableOpacity
+        key={order.id}
+        style={styles.orderCard}
+        activeOpacity={0.85}
+        disabled={!onSelectOrder}
+        onPress={() => onSelectOrder?.(order)}
+      >
         <View style={styles.orderCardHeader}>
           <View style={styles.orderCardHeaderLeft}>
             <Text style={styles.orderCardNumber}>
@@ -423,11 +498,23 @@ const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({
               <Text style={styles.orderCardDate}>{order.formatted_date}</Text>
             ) : order.created_at ? (
               <Text style={styles.orderCardDate}>
-                {new Date(order.created_at).toLocaleDateString('en-US', {
-                  month: 'short',
-                  day: 'numeric',
-                  year: 'numeric',
-                })}
+                {(() => {
+                  try {
+                    const iso = order.created_at.includes('T')
+                      ? order.created_at
+                      : order.created_at.replace(' ', 'T');
+                    const parsed = new Date(iso);
+                    return !isNaN(parsed.getTime())
+                      ? parsed.toLocaleDateString('en-US', {
+                          month: 'short',
+                          day: 'numeric',
+                          year: 'numeric',
+                        })
+                      : order.created_at;
+                  } catch {
+                    return order.created_at;
+                  }
+                })()}
               </Text>
             ) : null}
           </View>
@@ -436,18 +523,18 @@ const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({
               styles.statusBadge,
               {
                 borderColor: statusColor,
-                backgroundColor: getStatusBgColor(order.tracking_status_text),
+                backgroundColor: getStatusBgColor(order.tracking_status_text || ''),
               },
             ]}
           >
             <Text style={[styles.statusText, { color: statusColor }]}>
-              {order.tracking_status_text}
+              {displayStatus}
             </Text>
           </View>
         </View>
 
-        {order.items.map(item =>
-          renderOrderItem(item, order.tracking_status_text),
+        {items.map(item =>
+          renderOrderItem(item, displayStatus),
         )}
 
         <View style={styles.orderTotal}>
@@ -456,6 +543,25 @@ const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({
             {total.toFixed(2)} {t('orderHistory.currency')}
           </Text>
         </View>
+
+        {onSelectOrder && (
+          <View style={styles.viewDetailsRow}>
+            <Text style={styles.viewDetailsText}>
+              {t('orderHistory.viewDetails')}
+            </Text>
+            <Image
+              source={Images.arrowRight}
+              style={[
+                styles.viewDetailsArrow,
+                {
+                  tintColor: colors.primary,
+                  transform: [{ scaleX: isArabic ? -1 : 1 }],
+                },
+              ]}
+              resizeMode="contain"
+            />
+          </View>
+        )}
 
         {canCancelOrder(order) && (
           <View style={styles.cancelButtonContainer}>
@@ -473,7 +579,7 @@ const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({
             </TouchableOpacity>
           </View>
         )}
-      </View>
+      </TouchableOpacity>
     );
   };
 
@@ -715,6 +821,22 @@ const createStyles = (colors: any, insets: any) =>
       fontSize: fs(16),
       fontFamily: colors.fontBold,
       color: colors.text,
+    },
+    viewDetailsRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'flex-end',
+      marginTop: sh(8),
+      gap: sw(4),
+    },
+    viewDetailsText: {
+      fontSize: fs(12),
+      fontFamily: colors.fontSemiBold,
+      color: colors.primary,
+    },
+    viewDetailsArrow: {
+      width: sw(11),
+      height: sw(11),
     },
     cancelButtonContainer: {
       paddingTop: sh(10),

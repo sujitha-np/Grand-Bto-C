@@ -9,6 +9,8 @@ import {
   ActivityIndicator,
   Keyboard,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import Toast from 'react-native-toast-message';
 import { fs, sw, sh } from '../../utils/responsive';
 import { Images } from '../../assets/images';
 
@@ -27,20 +29,26 @@ export default function CouponSection({
   onViewAll,
   preFilledCode,
 }: CouponSectionProps) {
+  const { t } = useTranslation();
   const [promoInput, setPromoInput] = useState(preFilledCode || '');
 
   React.useEffect(() => {
-    if (preFilledCode) {
-      setPromoInput(preFilledCode);
-    }
+    setPromoInput(preFilledCode || '');
   }, [preFilledCode]);
 
   const handleApply = () => {
+    if (applying) return;
     const trimmed = promoInput.trim();
-    if (trimmed && !applying) {
-      Keyboard.dismiss();
-      onApply(trimmed);
+    if (!trimmed) {
+      Toast.show({
+        type: 'error',
+        text1: t('checkout.promoCode', 'Promo Code'),
+        text2: t('checkout.promoCodeRequired', 'Please enter a promo code'),
+      });
+      return;
     }
+    Keyboard.dismiss();
+    onApply(trimmed);
   };
 
   return (
@@ -58,7 +66,7 @@ export default function CouponSection({
               { color: colors.text, fontFamily: colors.fontSemiBold },
             ]}
           >
-            Apply Code
+            {t('checkout.applyCode', 'Apply Code')}
           </Text>
         </View>
         <TouchableOpacity
@@ -72,7 +80,7 @@ export default function CouponSection({
               { color: colors.text, fontFamily: colors.fontRegular },
             ]}
           >
-            View All
+            {t('checkout.viewAll', 'View All')}
           </Text>
           <View
             style={[styles.viewAllCircle, { backgroundColor: colors.primary }]}
@@ -94,7 +102,7 @@ export default function CouponSection({
             },
           ]}
         >
-          Promo Code
+          {t('checkout.promoCode', 'Promo Code')}
         </Text>
         <TextInput
           style={[
@@ -111,7 +119,7 @@ export default function CouponSection({
         />
         <TouchableOpacity
           onPress={handleApply}
-          disabled={applying || !promoInput.trim()}
+          disabled={applying}
           style={styles.applyBtn}
           activeOpacity={0.7}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
@@ -125,7 +133,7 @@ export default function CouponSection({
                 { color: colors.primary, fontFamily: colors.fontSemiBold },
               ]}
             >
-              Apply
+              {t('checkout.apply', 'Apply')}
             </Text>
           )}
         </TouchableOpacity>

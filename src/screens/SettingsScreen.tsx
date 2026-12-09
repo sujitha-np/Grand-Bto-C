@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   I18nManager,
   Image,
@@ -21,10 +22,11 @@ import { useTheme } from '../hooks/useTheme';
 import { fs, sw, sh } from '../utils/responsive';
 import { Images } from '../assets/images';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { addressService } from '../services/api/address';
 import { Header } from '../components/common';
+import { useSavedAddresses } from '../hooks/queries';
 
 interface SettingsScreenProps {
+  customerId?: string;
   onBack: () => void;
   onNavigateToAddresses?: () => void;
   onTerms?: () => void;
@@ -34,6 +36,7 @@ interface SettingsScreenProps {
 }
 
 function SettingsScreen({
+  customerId: propCustomerId,
   onBack,
   onNavigateToAddresses,
   onTerms,
@@ -49,29 +52,28 @@ function SettingsScreen({
   const themeMode = useAppSelector(state => state.theme.mode);
   const isDark = themeMode === 'dark';
   const [notifications, setNotifications] = useState(true);
-  const [addressCount, setAddressCount] = useState(0);
+  const [effectiveCustomerId, setEffectiveCustomerId] = useState<string | undefined>(propCustomerId);
+
+  useEffect(() => {
+    if (propCustomerId) {
+      setEffectiveCustomerId(propCustomerId);
+    } else {
+      AsyncStorage.getItem('customerId').then(id => {
+        if (id) {
+          setEffectiveCustomerId(id);
+        }
+      });
+    }
+  }, [propCustomerId]);
+
+  const { data: addressesResponse, isLoading: isLoadingAddresses } = useSavedAddresses(effectiveCustomerId);
+  const addressList = addressesResponse?.data;
+  const addressCount = Array.isArray(addressList) ? addressList.length : undefined;
+
   const styles = React.useMemo(
     () => createStyles(colors, insets),
     [colors, insets],
   );
-
-  useEffect(() => {
-    fetchAddressCount();
-  }, []);
-
-  const fetchAddressCount = async () => {
-    try {
-      const customerId = await AsyncStorage.getItem('customerId');
-      if (customerId) {
-        const response = await addressService.getSavedAddresses(customerId);
-        if (response.success && response.data) {
-          setAddressCount(response.data.length);
-        }
-      }
-    } catch (error) {
-      console.error('Error fetching addresses:', error);
-    }
-  };
 
   const handleLanguageToggle = () => {
     const nextLang: Language = currentLanguage === 'en' ? 'ar' : 'en';
@@ -134,7 +136,13 @@ function SettingsScreen({
             />
             <Text style={styles.menuLabel}>{t('settings.savedAddress')}</Text>
           </View>
-          <Text style={styles.menuValue}>{addressCount} Saved</Text>
+          {addressCount === undefined && isLoadingAddresses ? (
+            <ActivityIndicator size="small" color={colors.textMuted} />
+          ) : (
+            <Text style={styles.menuValue}>
+              {addressCount ?? 0} {i18n.language?.startsWith('ar') ? 'محفوظ' : 'Saved'}
+            </Text>
+          )}
         </TouchableOpacity>
 
         {/* Notifications */}

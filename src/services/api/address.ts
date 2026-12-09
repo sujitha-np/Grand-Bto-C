@@ -60,6 +60,38 @@ export interface SaveAddressResponse {
   data?: any;
 }
 
+const pickNonEmpty = (...values: unknown[]): string | null => {
+  for (const value of values) {
+    if (value !== null && value !== undefined) {
+      const str = String(value).trim();
+      if (str.length > 0) {
+        return str;
+      }
+    }
+  }
+  return null;
+};
+
+const normalizeAddress = (item: any): SavedAddress => {
+  const apartment = pickNonEmpty(
+    item.apartment,
+    item.flat,
+    item.apartment_no,
+    item.apt_number,
+  );
+  const floor = pickNonEmpty(item.floor, item.floor_no, item.floor_number);
+  const label = pickNonEmpty(item.label, item.address_label) || '';
+
+  return {
+    ...item,
+    label,
+    address_label: pickNonEmpty(item.address_label, item.label) || '',
+    apartment,
+    flat: pickNonEmpty(item.flat) ?? apartment,
+    floor,
+  };
+};
+
 const normalizeAddresses = (payload: any): SavedAddress[] => {
   let list: any[] = [];
   if (Array.isArray(payload?.data)) {
@@ -70,11 +102,7 @@ const normalizeAddresses = (payload: any): SavedAddress[] => {
     list = payload;
   }
 
-  return list.map(item => ({
-    ...item,
-    label: item.label || item.address_label || '',
-    address_label: item.address_label || item.label || '',
-  }));
+  return list.map(normalizeAddress);
 };
 
 export const addressService = {
@@ -463,13 +491,7 @@ export const addressService = {
       }
 
       const rawData = data?.data;
-      const normalizedData = rawData
-        ? {
-            ...rawData,
-            label: rawData.label || rawData.address_label || '',
-            address_label: rawData.address_label || rawData.label || '',
-          }
-        : null;
+      const normalizedData = rawData ? normalizeAddress(rawData) : null;
 
       // Return data as-is since API returns single object in data field
       return {

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -19,18 +19,31 @@ import Clipboard from '@react-native-clipboard/clipboard';
 import Toast from 'react-native-toast-message';
 import { Images } from '../assets/images';
 import Header from '../components/common/Header';
+import { getCachedCustomerId } from '../utils/authStorage';
 
 interface CouponScreenProps {
+  customerId?: string;
   onBack: () => void;
 }
 
-function CouponScreen({ onBack }: CouponScreenProps) {
+function CouponScreen({ customerId: propCustomerId, onBack }: CouponScreenProps) {
   const { t, i18n } = useTranslation();
   const isArabic = i18n.language?.startsWith('ar');
   const colors = useTheme();
   const styles = React.useMemo(() => createStyles(colors), [colors]);
+  const [customerId, setCustomerId] = useState<string | undefined>(propCustomerId);
 
-  const { data: promocodeData, isLoading, error } = usePromocodes();
+  useEffect(() => {
+    if (propCustomerId) {
+      setCustomerId(String(propCustomerId));
+    } else {
+      getCachedCustomerId().then(id => {
+        if (id) setCustomerId(id);
+      });
+    }
+  }, [propCustomerId]);
+
+  const { data: promocodeData, isLoading, error } = usePromocodes(customerId);
 
   const promocodes: Promocode[] = promocodeData?.data || [];
 

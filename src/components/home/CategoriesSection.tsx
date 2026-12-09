@@ -1,5 +1,6 @@
 import React, { useRef, useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Image,
   Platform,
   ScrollView,
@@ -16,7 +17,7 @@ import {
   prefetchDepartmentsImages,
   getFullImageUrl,
   isDepartmentImageReady,
-  subscribeDepartmentImageReady,
+  markDepartmentImageReady,
 } from '../../utils/imagePrefetch';
 
 interface CategoriesSectionProps {
@@ -36,6 +37,67 @@ const COLORS = [
   '#FF9500',
 ];
 
+const DepartmentCircleImage = React.memo(
+  ({
+    imagePath,
+    backgroundColor,
+    styles,
+  }: {
+    imagePath?: string | null;
+    backgroundColor: string;
+    styles: ReturnType<typeof createStyles>;
+  }) => {
+    const fullUrl = getFullImageUrl(imagePath);
+    const [isLoading, setIsLoading] = useState(
+      Boolean(fullUrl) && !isDepartmentImageReady(imagePath),
+    );
+    const [hasError, setHasError] = useState(false);
+
+    useEffect(() => {
+      setHasError(false);
+      setIsLoading(Boolean(fullUrl) && !isDepartmentImageReady(imagePath));
+    }, [fullUrl, imagePath]);
+
+    return (
+      <View style={[styles.categoryImage, { backgroundColor }]}>
+        {Boolean(fullUrl) && !hasError && (
+          <Image
+            source={{
+              uri: fullUrl!,
+              cache: 'force-cache',
+            }}
+            style={styles.categoryImageImg}
+            resizeMode="cover"
+            resizeMethod={Platform.OS === 'android' ? 'resize' : 'auto'}
+            fadeDuration={0}
+            onLoadStart={() => {
+              if (!isDepartmentImageReady(imagePath)) {
+                setIsLoading(true);
+              }
+            }}
+            onLoad={() => {
+              markDepartmentImageReady(fullUrl);
+              setIsLoading(false);
+            }}
+            onLoadEnd={() => {
+              setIsLoading(false);
+            }}
+            onError={() => {
+              setHasError(true);
+              setIsLoading(false);
+            }}
+          />
+        )}
+        {Boolean(fullUrl) && !hasError && isLoading && (
+          <View style={styles.loaderOverlay} pointerEvents="none">
+            <ActivityIndicator size="small" color="#FFFFFF" />
+          </View>
+        )}
+      </View>
+    );
+  },
+);
+
 function CategoriesSection({
   departments,
   onCategoryPress,
@@ -45,14 +107,6 @@ function CategoriesSection({
   const colors = useTheme();
   const scrollRef = useRef<ScrollView>(null);
   const styles = React.useMemo(() => createStyles(colors), [colors]);
-  const [, setImageTick] = useState(0);
-
-  useEffect(() => {
-    const unsubscribe = subscribeDepartmentImageReady(() => {
-      setImageTick(prev => prev + 1);
-    });
-    return unsubscribe;
-  }, []);
 
   useEffect(() => {
     if (departments && departments.length > 0) {
@@ -77,12 +131,27 @@ function CategoriesSection({
   };
 
   const getDepartmentName = (dept: Department) => {
+    const isArabic = i18n.language?.startsWith('ar');
     let name = '';
-    if (dept.display_name && dept.display_name.trim() !== '') {
-      name = dept.display_name;
+
+    if (isArabic) {
+      name =
+        (dept.display_name_ar && dept.display_name_ar.trim() !== ''
+          ? dept.display_name_ar
+          : dept.name_ar && dept.name_ar.trim() !== ''
+          ? dept.name_ar
+          : dept.display_name && dept.display_name.trim() !== ''
+          ? dept.display_name
+          : dept.name_en) || '';
     } else {
-      const isArabic = i18n.language?.startsWith('ar');
-      name = isArabic ? (dept.name_ar || dept.name_en) : (dept.name_en || dept.name_ar);
+      name =
+        (dept.display_name && dept.display_name.trim() !== ''
+          ? dept.display_name
+          : dept.name_en && dept.name_en.trim() !== ''
+          ? dept.name_en
+          : dept.display_name_ar && dept.display_name_ar.trim() !== ''
+          ? dept.display_name_ar
+          : dept.name_ar) || '';
     }
 
     if (!name) return '';
@@ -90,7 +159,7 @@ function CategoriesSection({
     if (name.includes('\n')) return name;
 
     // Format Salad & Sandwiches (or variations) so "Salad &" is on line 1 and "Sandwiches" is on line 2
-    if (/salad/i.test(name) && /sandwich/i.test(name)) {
+    if (!isArabic && /salad/i.test(name) && /sandwich/i.test(name)) {
       return name.replace(/salads?\s*(?:&|and)?\s*/i, 'Salad &\n');
     }
 
@@ -122,28 +191,11 @@ function CategoriesSection({
                 activeOpacity={0.8}
                 onPress={() => handlePress(i)}
               >
-                <View
-                  style={[
-                    styles.categoryImage,
-                    { backgroundColor: COLORS[i % COLORS.length] },
-                  ]}
-                >
-                  <Text style={styles.categoryImagePlaceholderText}>
-                    {getDepartmentName(dept).charAt(0).toUpperCase()}
-                  </Text>
-                  {Boolean(dept.image) && isDepartmentImageReady(dept.image) && (
-                    <Image
-                      source={{
-                        uri: getFullImageUrl(dept.image)!,
-                        cache: 'force-cache',
-                      }}
-                      style={styles.categoryImageImg}
-                      resizeMode="cover"
-                      resizeMethod={Platform.OS === 'android' ? 'resize' : 'auto'}
-                      fadeDuration={0}
-                    />
-                  )}
-                </View>
+                <DepartmentCircleImage
+                  imagePath={dept.image}
+                  backgroundColor={COLORS[i % COLORS.length]}
+                  styles={styles}
+                />
                 <Text
                   style={[
                     styles.categoryLabel,
@@ -203,16 +255,19 @@ const createStyles = (colors: any) =>
       overflow: 'hidden',
       position: 'relative',
     },
-    categoryImagePlaceholderText: {
-      fontSize: fs(24),
-      color: '#FFFFFF',
-      fontFamily: colors.fontBold || 'System',
-      fontWeight: '700',
-    },
     categoryImageImg: {
       position: 'absolute',
       width: '100%',
       height: '100%',
+    },
+    loaderOverlay: {
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      justifyContent: 'center',
+      alignItems: 'center',
     },
     categoryLabel: {
       fontSize: fs(12),

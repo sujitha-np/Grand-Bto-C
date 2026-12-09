@@ -131,7 +131,13 @@
     "refundPolicy": "سياسة الاسترجاع",
     "cancellationPolicy": "سياسة الإلغاء",
     "logout": "تسجيل خروج",
-    "resetPassword": "إعادة تعيين كلمة المرور"
+    "resetPassword": "إعادة تعيين كلمة المرور",
+    "deleteAccount": "حذف الحساب",
+    "deleteAccountTitle": "حذف الحساب",
+    "deleteAccountConfirm": "هل أنت متأكد من رغبتك في حذف حسابك نهائياً؟ لا يمكن التراجع عن هذا الإجراء.",
+    "deleteAccountConfirmBtn": "حذف",
+    "deleteAccountSuccess": "تم حذف حسابك بنجاح.",
+    "deleteAccountError": "فشل حذف الحساب. يرجى المحاولة مرة أخرى."
   },
   "resetPassword": {
     "title": "إعادة تعيين كلمة المرور",
@@ -197,7 +203,7 @@
     "save": "حفظ",
     "submit": "إرسال",
     "required": "هذا الحقل مطلوب",
-    "invalidPhone": "يرجى إدخال رقم هاتف صالح"
+    "invalidPhone": "يرجى إدخال رقم هاتف صالح مكون من 8 أرقام"
   },
   "savedAddress": {
     "title": "العناوين المحفوظة",
@@ -225,7 +231,12 @@
     "loyaltyDiscount": "خصم نقاط الولاء",
     "redeemHint": "احصل على خصم فوري على هذا الطلب",
     "noPointsTitle": "لا توجد نقاط متاحة",
-    "noPointsHint": "اكسب نقاطاً مع كل طلب مكتمل"
+    "noPointsHint": "اكسب نقاطاً مع كل طلب مكتمل",
+    "promoCode": "رمز ترويجي",
+    "promoCodeRequired": "يرجى إدخال رمز ترويجي",
+    "applyCode": "تطبيق الرمز",
+    "viewAll": "عرض الكل",
+    "apply": "تطبيق"
   },
   "feedback": {
     "title": "ملاحظات",
@@ -243,10 +254,36 @@
   },
   "orderHistory": {
     "title": "سجل الطلبات",
+    "detailsTitle": "تفاصيل الطلب",
     "allOrders": "جميع الطلبات",
     "completed": "مكتمل",
     "cancelled": "ملغى",
     "total": "المجموع",
+    "subtotal": "المجموع الفرعي",
+    "discount": "الخصم",
+    "promoCode": "الرمز الترويجي",
+    "loyaltyDiscount": "خصم نقاط الولاء",
+    "points": "نقطة",
+    "tax": "الضريبة",
+    "deliveryCharge": "رسوم التوصيل",
+    "allowance": "البدل",
+    "deliveryAddress": "عنوان التوصيل",
+    "noAddress": "لا يوجد عنوان توصيل",
+    "specialRequest": "طلب خاص",
+    "noSpecialRequest": "لا يوجد طلب خاص",
+    "orderItems": "عناصر الطلب",
+    "paymentSummary": "ملخص الدفع",
+    "paymentMethod": "طريقة الدفع",
+    "paymentStatus": "حالة الدفع",
+    "deliveryDate": "تاريخ التوصيل",
+    "deliveryTime": "وقت التوصيل",
+    "orderedOn": "تاريخ الطلب",
+    "viewDetails": "عرض التفاصيل",
+    "building": "المبنى",
+    "floor": "الطابق",
+    "apartment": "الشقة",
+    "street": "الشارع",
+    "zone": "المنطقة",
     "currency": "ريال",
     "noOrders": "لا توجد طلبات"
   },
@@ -278,6 +315,9 @@
     "totalAmount": "المبلغ الإجمالي",
     "qty": "الكمية",
     "noOrders": "لا توجد طلبات لهذا التاريخ",
+    "noOrdersSubtitle": "يرجى اختيار تاريخ آخر من التقويم لعرض طلباتك.",
+    "noActiveOrders": "لا توجد طلبات نشطة",
+    "noActiveOrdersSubtitle": "ليس لديك أي طلبات نشطة حالياً.",
     "orderedOn": "تم الطلب في",
     "delivery": "التسليم"
   },
@@ -298,5 +338,10 @@
     "calories": "السعرات الحرارية",
     "nutrition": "القيم الغذائية",
     "weight": "الوزن"
+  },
+  "calendar": {
+    "maxPrepNotice": "أقصى وقت للتحضير: {{duration}}",
+    "earliestAvailable": "أقرب موعد متاح: {{date}} الساعة {{time}}",
+    "noSlotsForDate": "لا توجد مواعيد توصيل متاحة لهذا التاريخ. يرجى اختيار تاريخ لاحق."
   }
 }
