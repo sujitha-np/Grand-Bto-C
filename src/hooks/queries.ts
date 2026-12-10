@@ -49,7 +49,8 @@ export const useNotifications = (customerId?: string | number) => {
       return notificationService.getNotifications(customerId);
     },
     enabled: !!customerId,
-    staleTime: 30 * 1000,
+    staleTime: 0,
+    refetchOnMount: 'always',
     refetchInterval: 30 * 1000,
   });
 };
@@ -661,6 +662,9 @@ export const useCheckout = () => {
           queryClient.invalidateQueries({
             queryKey: ['promocodes'],
           });
+          queryClient.invalidateQueries({
+            queryKey: ['notifications'],
+          });
           AsyncStorage.getAllKeys().then(keys => {
             const specialReqKeys = keys.filter(
               k => k.startsWith('special_request_') || k.startsWith('special_request'),
@@ -1009,6 +1013,7 @@ export const useCancelOrder = () => {
       queryClient.invalidateQueries({ queryKey: ['loyaltyPoints'] });
       queryClient.invalidateQueries({ queryKey: ['customer-profile'] });
       queryClient.invalidateQueries({ queryKey: ['promocodes'] });
+      queryClient.invalidateQueries({ queryKey: ['notifications'] });
       if (variables?.customer_id) {
         queryClient.invalidateQueries({
           queryKey: ['loyaltyPoints', String(variables.customer_id)],

@@ -343,5 +343,8 @@
     "maxPrepNotice": "أقصى وقت للتحضير: {{duration}}",
     "earliestAvailable": "أقرب موعد متاح: {{date}} الساعة {{time}}",
     "noSlotsForDate": "لا توجد مواعيد توصيل متاحة لهذا التاريخ. يرجى اختيار تاريخ لاحق."
+  },
+  "notifications": {
+    "detailsTitle": "تفاصيل الإشعار"
   }
 }

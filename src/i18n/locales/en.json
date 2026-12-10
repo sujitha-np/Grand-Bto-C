@@ -343,5 +343,8 @@
     "maxPrepNotice": "Max preparation time: {{duration}}",
     "earliestAvailable": "Earliest available: {{date}} at {{time}}",
     "noSlotsForDate": "No delivery time slots available for this date. Please select a future date."
+  },
+  "notifications": {
+    "detailsTitle": "Notification Details"
   }
 }

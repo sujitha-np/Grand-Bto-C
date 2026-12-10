@@ -47,6 +47,7 @@ import ProductDetailScreen from './src/screens/ProductDetailScreen';
 import OfferedProductsScreen from './src/screens/OfferedProductsScreen';
 import CategoryProductsScreen from './src/screens/CategoryProductsScreen';
 import NotificationScreen from './src/screens/NotificationScreen';
+import NotificationDetailScreen from './src/screens/NotificationDetailScreen';
 import WishlistScreen from './src/screens/WishlistScreen';
 import CouponScreen from './src/screens/CouponScreen';
 import PromoCodesScreen from './src/screens/PromoCodesScreen';
@@ -57,6 +58,7 @@ import CancellationPolicyScreen from './src/screens/CancellationPolicyScreen';
 import { SavedAddress } from './src/services/api/address';
 import { Product } from './src/services/api/product';
 import { Order } from './src/services/api/order';
+import { NotificationItem } from './src/services/api/notification';
 import { CATEGORIES_CACHE_KEY } from './src/services/api/category';
 import { OFFERS_CACHE_KEY } from './src/services/api/offer';
 import { DEPARTMENTS_CACHE_KEY } from './src/services/api/department';
@@ -441,6 +443,7 @@ function MainApp({ onLogout, customerId }: { onLogout: () => void; customerId: n
   const [orderHistorySelectedDate, setOrderHistorySelectedDate] = useState<string | undefined>(undefined);
   const [selectedOrderForDetail, setSelectedOrderForDetail] = useState<Order | null>(null);
   const [orderDetailBackTarget, setOrderDetailBackTarget] = useState<'orderHistory' | null>(null);
+  const [selectedNotification, setSelectedNotification] = useState<NotificationItem | null>(null);
   const [selectedOffer, setSelectedOffer] = useState<{
     offerId: number;
     offerName: string;
@@ -494,6 +497,11 @@ function MainApp({ onLogout, customerId }: { onLogout: () => void; customerId: n
       if (subScreen === 'categoryProducts') {
         setSelectedCategory(null);
         setSubScreen(null);
+        return true;
+      }
+      if (subScreen === 'notificationDetail') {
+        setSelectedNotification(null);
+        setSubScreen('notifications');
         return true;
       }
       if (subScreen === 'notifications') {
@@ -719,11 +727,27 @@ function MainApp({ onLogout, customerId }: { onLogout: () => void; customerId: n
     );
   }
 
+  if (subScreen === 'notificationDetail' && selectedNotification) {
+    return (
+      <NotificationDetailScreen
+        notification={selectedNotification}
+        onBack={() => {
+          setSelectedNotification(null);
+          setSubScreen('notifications');
+        }}
+      />
+    );
+  }
+
   if (subScreen === 'notifications') {
     return (
       <NotificationScreen
         customerId={customerId ? String(customerId) : undefined}
         onBack={() => setSubScreen(null)}
+        onSelectNotification={notification => {
+          setSelectedNotification(notification);
+          setSubScreen('notificationDetail');
+        }}
       />
     );
   }

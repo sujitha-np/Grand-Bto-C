@@ -76,6 +76,7 @@ const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
     queryClient.invalidateQueries({ queryKey: ['loyaltyPoints'] });
     queryClient.removeQueries({ queryKey: ['promocodes'] });
     queryClient.invalidateQueries({ queryKey: ['promocodes'] });
+    queryClient.invalidateQueries({ queryKey: ['notifications'] });
   };
 
   const [customerId, setCustomerId] = useState<string | undefined>(undefined);

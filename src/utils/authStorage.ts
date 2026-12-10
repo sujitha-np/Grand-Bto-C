@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { clearReadNotificationIds } from './notifications';
 
 let cachedToken: string | null | undefined;
 let cachedCustomerId: string | null | undefined;
@@ -67,5 +68,8 @@ export const setAuthCredentials = async (
 export const clearAuthCredentials = async (): Promise<void> => {
   cachedToken = null;
   cachedCustomerId = null;
-  await AsyncStorage.multiRemove(['customerId', 'userToken']);
+  await Promise.all([
+    AsyncStorage.multiRemove(['customerId', 'userToken']),
+    clearReadNotificationIds(),
+  ]);
 };

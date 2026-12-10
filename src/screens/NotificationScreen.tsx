@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -19,16 +19,28 @@ import Header from '../components/common/Header';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Images } from '../assets/images';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { markNotificationsAsRead, getReadNotificationIds } from '../utils/notifications';
+import {
+  getCachedReadNotificationIds,
+  getNotificationIcon,
+  getReadNotificationIds,
+  isNotificationRead,
+  markNotificationsAsRead,
+} from '../utils/notifications';
 import { useQueryClient } from '@tanstack/react-query';
 
 interface NotificationScreenProps {
   onBack: () => void;
   customerId?: string | number;
+  onSelectNotification?: (notification: NotificationItem) => void;
 }
 
-function NotificationScreen({ onBack, customerId: propCustomerId }: NotificationScreenProps) {
-  const { t } = useTranslation();
+function NotificationScreen({
+  onBack,
+  customerId: propCustomerId,
+  onSelectNotification,
+}: NotificationScreenProps) {
+  const { t, i18n } = useTranslation();
+  const isArabic = i18n.language?.startsWith('ar');
   const colors = useTheme();
   const styles = React.useMemo(() => createStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
@@ -37,7 +49,9 @@ function NotificationScreen({ onBack, customerId: propCustomerId }: Notification
     propCustomerId ? String(propCustomerId) : undefined,
   );
   const [refreshing, setRefreshing] = useState(false);
-  const [readIds, setReadIds] = useState<number[]>([]);
+  const [readIds, setReadIds] = useState<number[]>(() =>
+    getCachedReadNotificationIds(),
+  );
 
   useEffect(() => {
     if (!customerId) {
@@ -59,12 +73,20 @@ function NotificationScreen({ onBack, customerId: propCustomerId }: Notification
 
   const { data, isLoading, error, refetch } = useNotifications(customerId);
 
-  const notifications = data?.data?.notifications || [];
+  const notifications = useMemo(
+    () => data?.data?.notifications || [],
+    [data],
+  );
 
   useEffect(() => {
     if (notifications.length > 0) {
-      const ids = notifications.map(n => n.id);
-      markNotificationsAsRead(ids).then(updatedIds => {
+      const unseenIds = notifications
+        .map(n => Number(n.id))
+        .filter(id => !isNaN(id) && !readIds.includes(id));
+      if (unseenIds.length === 0) {
+        return;
+      }
+      markNotificationsAsRead(unseenIds).then(updatedIds => {
         setReadIds(updatedIds);
       });
 
@@ -86,7 +108,7 @@ function NotificationScreen({ onBack, customerId: propCustomerId }: Notification
         });
       }
     }
-  }, [notifications.length, customerId, queryClient]);
+  }, [notifications, readIds, customerId, queryClient]);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -94,29 +116,18 @@ function NotificationScreen({ onBack, customerId: propCustomerId }: Notification
     setRefreshing(false);
   };
 
-  const getNotificationIcon = (type: string) => {
-    switch (type) {
-      case 'order_placed':
-      case 'order_status':
-      case 'order':
-        return Images.orderActive;
-      case 'offer':
-      case 'promo':
-        return Images.coupon;
-      default:
-        return Images.notification;
-    }
-  };
-
   const renderNotificationItem = ({ item }: { item: NotificationItem }) => {
-    const isUnread = !item.is_read && !readIds.includes(item.id);
+    const isUnread =
+      !isNotificationRead(item) && !readIds.includes(Number(item.id));
 
     return (
-      <View
+      <TouchableOpacity
         style={[
           styles.notificationCard,
           isUnread && styles.unreadCard,
         ]}
+        activeOpacity={0.7}
+        onPress={() => onSelectNotification?.(item)}
       >
         <View style={styles.iconCircle}>
           <Image
@@ -138,6 +149,14 @@ function NotificationScreen({ onBack, customerId: propCustomerId }: Notification
               {item.title}
             </Text>
             {isUnread && <View style={styles.unreadDot} />}
+            <Image
+              source={Images.arrowRight}
+              style={[
+                styles.chevronIcon,
+                { transform: [{ scaleX: isArabic ? -1 : 1 }] },
+              ]}
+              resizeMode="contain"
+            />
           </View>
 
           <Text style={styles.message}>{item.message}</Text>
@@ -150,7 +169,7 @@ function NotificationScreen({ onBack, customerId: propCustomerId }: Notification
             </Text>
           ) : null}
         </View>
-      </View>
+      </TouchableOpacity>
     );
   };
 
@@ -319,6 +338,12 @@ const createStyles = (colors: any) =>
       height: sw(8),
       borderRadius: sw(4),
       backgroundColor: colors.primary,
+      marginLeft: sw(6),
+    },
+    chevronIcon: {
+      width: sw(14),
+      height: sw(14),
+      tintColor: colors.textMuted || '#888888',
       marginLeft: sw(6),
     },
     message: {

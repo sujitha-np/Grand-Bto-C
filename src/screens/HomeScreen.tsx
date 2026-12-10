@@ -12,6 +12,7 @@ import {
   View,
   RefreshControl,
   Modal,
+  AppState,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
@@ -39,8 +40,11 @@ import {
 import Toast from 'react-native-toast-message';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  getReadNotificationIds,
+  getCachedReadNotificationIds,
+  isNotificationRead,
+  isNotificationsSeededSync,
   markNotificationsAsRead,
+  syncInitialReadNotifications,
 } from '../utils/notifications';
 import PromoBannersSection from '../components/home/PromoBannersSection';
 import CategoriesSection from '../components/home/CategoriesSection';
@@ -86,7 +90,12 @@ function HomeScreen({
     propCustomerId ? String(propCustomerId) : undefined,
   );
   const [showAddressModal, setShowAddressModal] = useState(false);
-  const [readNotificationIds, setReadNotificationIds] = useState<number[]>([]);
+  const [readNotificationIds, setReadNotificationIds] = useState<number[]>(() =>
+    getCachedReadNotificationIds(),
+  );
+  const [hasSyncedNotifications, setHasSyncedNotifications] = useState<boolean>(
+    () => isNotificationsSeededSync(propCustomerId),
+  );
   const { mutateAsync: addToCart } = useAddToCart();
   const { mutateAsync: addToWishlist } = useAddToWishlist();
   const { mutateAsync: removeFromWishlist } = useRemoveFromWishlist();
@@ -210,21 +219,46 @@ function HomeScreen({
   );
 
   useEffect(() => {
-    const loadReadIds = async () => {
-      const ids = await getReadNotificationIds();
-      setReadNotificationIds(ids);
+    let active = true;
+    const syncReadIds = async () => {
+      const apiNotifications = notificationsData?.data?.notifications;
+      const ids = await syncInitialReadNotifications(
+        apiNotifications,
+        customerId,
+      );
+      if (active) {
+        setReadNotificationIds(ids);
+        if (customerId && apiNotifications !== undefined) {
+          setHasSyncedNotifications(true);
+        }
+      }
     };
-    loadReadIds();
-  }, [notificationsData]);
+    syncReadIds();
+    return () => {
+      active = false;
+    };
+  }, [notificationsData, customerId]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', nextState => {
+      if (nextState === 'active' && customerId) {
+        refetchNotifications();
+      }
+    });
+    return () => subscription.remove();
+  }, [customerId, refetchNotifications]);
 
   const unreadNotificationCount =
     allNotifications.length > 0
-      ? allNotifications.filter(
-          n =>
-            !n.is_read &&
-            !readNotificationIds.map(Number).includes(Number(n.id)),
-        ).length
-      : notificationsData?.data?.unread_count || 0;
+      ? allNotifications.filter(n => {
+          const isLocallyRead = readNotificationIds.includes(Number(n.id));
+          if (isLocallyRead) return false;
+          if (!hasSyncedNotifications) {
+            return !isNotificationRead(n);
+          }
+          return true;
+        }).length
+      : Number(notificationsData?.data?.unread_count) || 0;
 
   // Determine which products to show based on search state
   const products: Product[] = useMemo(() => {

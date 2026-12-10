@@ -1,4 +1,5 @@
 import apiClient from './client';
+import { Order } from './order';
 
 export interface NotificationItem {
   id: number;
@@ -6,6 +7,7 @@ export interface NotificationItem {
   message: string;
   type: string;
   order_id?: number | null;
+  order?: Order | null;
   read_at?: string | null;
   is_read: boolean;
   created_at: string;
